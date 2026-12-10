@@ -4,11 +4,15 @@ import { Logo } from "./components/brand/Logo";
 import { PatientsPage } from "./features/patients/PatientsPage";
 import { PatientPage } from "./features/patients/PatientPage";
 import { ScanPage } from "./features/scan-review/ScanPage";
+import { lazy, Suspense } from "react";
 import { LoginPage } from "./features/auth/LoginPage";
 import { NewPasswordPage } from "./features/auth/NewPasswordPage";
 import { LandingPage } from "./features/landing/LandingPage";
 import { useAuth } from "./features/auth/AuthProvider";
 import { Empty, Spinner } from "./components/common/ui";
+
+// three.js is large; load the CBCT preview only when it is opened.
+const CbctStudyPage = lazy(() => import("./features/cbct/CbctStudyPage").then((m) => ({ default: m.CbctStudyPage })));
 
 export function App() {
   const { session, loading, recovering, signOut } = useAuth();
@@ -47,6 +51,7 @@ export function App() {
           <Route path="/login" element={<Navigate to="/" replace />} />
           <Route path="/patients/:patientId" element={<PatientPage />} />
           <Route path="/scans/:scanId" element={<ScanPage />} />
+          <Route path="/patients/:patientId/cbct" element={<Suspense fallback={<Spinner label="Loading CBCT viewer…" />}><CbctStudyPage /></Suspense>} />
           <Route path="*" element={<Empty>Page not found.</Empty>} />
         </Routes>
       </main>
