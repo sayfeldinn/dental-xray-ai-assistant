@@ -82,6 +82,19 @@ NOTEBOOKS = {
         "datasets": ["truthisneverlinear/dentex-challenge-2023", "sayfeldin/dentalai-ml-wheels"],
         "kernel_sources": ["sayfeldin/dentalai-tooth-detector"],
     },
+    "retrain": {
+        "file": "15_retrain_with_clinic_labels.ipynb",
+        "id": "sayfeldin/dentalai-retrain-clinic",
+        "title": "DentalAI Retrain With Clinic Labels",
+        # OralXrays comes from HuggingFace at train time
+        "internet": True,
+        "datasets": [
+            "truthisneverlinear/dentex-challenge-2023",
+            "sayfeldin/dentalai-ml-wheels",
+            # private; uploaded by notebooks/upload_clinic_export.py
+            os.environ.get("KAGGLE_CLINIC_DATASET", "sayfeldin/dentalai-clinic-labels"),
+        ],
+    },
 }
 
 DATASETS = [

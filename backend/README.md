@@ -149,7 +149,7 @@ The API will be available at:
 Finding reviews also write the ledger (false positive, misclassification, tooth renumbered, box adjusted). Behaviour: `docs/history/PHASE4_STATUS.md`.
 
 ### Training export
-`python -m scripts.export_training_set` (dry run) / `--apply` writes a de-identified YOLO dataset of every completed, consented review to `training-exports/<snapshot>/`. Patients are split into train / val / test by a fixed rule; `test` is the locked test set.
+`python -m scripts.export_training_set` (dry run) / `--apply` writes a de-identified YOLO dataset of every completed, consented review to `training-exports/<snapshot>/`. Patients are split into train / val / test by a fixed rule; `test` is the locked test set, also written as `test_ground_truth.json` for `ml/eval/evaluate.py`. Retraining and promotion: `docs/ML_MODEL_SWITCH_GUIDE.md` → *Retraining with the dentists' labels*.
 How dentists should label: `docs/LABELLING_GUIDE.md`. Consent and data sharing (draft, needs a lawyer): `docs/TRAINING_DATA_CONSENT.md`.
 
 Full behaviour: `docs/history/PHASE3_STATUS.md`. Rules: `docs/CLINICAL_GUIDELINES.md` §4-5.

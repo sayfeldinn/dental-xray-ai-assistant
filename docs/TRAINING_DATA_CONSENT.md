@@ -62,6 +62,7 @@ For a child, a parent or guardian signs.
 6. **Withdrawal.** The provider deletes a withdrawn patient's images from every export it holds
    within [30 days]. Models already trained are not retrained to remove them.
 7. **Retention.** Exports are deleted after [N years] or at the end of the agreement.
-8. **Sub-processors.** Cloud providers used for training must be named in advance.
+8. **Sub-processors.** Cloud providers used for training must be named in advance. Today
+   that is Kaggle (Google): exports are uploaded there as a private dataset to train on.
 9. **Audit.** The clinic may ask for the export manifests (`manifest.json`) to check what was used.
 10. **Ethics approval.** Confirm whether a research ethics committee must approve this use.

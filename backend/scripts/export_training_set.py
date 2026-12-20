@@ -23,7 +23,7 @@ from pathlib import Path
 from typing import Any
 from uuid import UUID
 
-from app.services.labels import CLASS_NAMES, split_of, yolo_lines
+from app.services.labels import CLASS_NAMES, dentex_ground_truth, split_of, yolo_lines
 
 DEFAULT_OUT = Path(__file__).resolve().parents[2] / "training-exports"
 PAGE = 500
@@ -80,7 +80,7 @@ def strip_metadata(data: bytes, width: int, height: int) -> bytes:
 
 def write(rows: list[dict], out: Path, download: Callable[[str], bytes]) -> dict:
     out.mkdir(parents=True)  # refuses to overwrite an earlier snapshot
-    images = []
+    images, test_set = [], []
     for row in rows:
         patient_id = UUID(row["scans"]["patient_id"])
         split, name = split_of(patient_id), pseudonym(row["scan_id"])
@@ -90,6 +90,8 @@ def write(rows: list[dict], out: Path, download: Callable[[str], bytes]) -> dict
         (out / "images" / split / f"{name}.png").write_bytes(
             strip_metadata(download(row["storage_path"]), width, height)
         )
+        if split == "test":
+            test_set.append((f"{name}.png", width, height, row["labels"]))
         lines = yolo_lines(row["labels"], width, height)
         (out / "labels" / split / f"{name}.txt").write_text("".join(f"{x}\n" for x in lines))
         images.append(
@@ -108,6 +110,8 @@ def write(rows: list[dict], out: Path, download: Callable[[str], bytes]) -> dict
         "# images/test holds the locked test set: score on it, never train on it.\n"
         f"path: {out.resolve()}\ntrain: images/train\nval: images/val\ntest: images/test\nnames:\n{names}"
     )
+    # The locked test set again, in the format ml/eval/evaluate.py scores (with --images-dir images/test).
+    (out / "test_ground_truth.json").write_text(json.dumps(dentex_ground_truth(test_set)) + "\n")
     manifest = {"snapshot": snapshot_id(rows), "images": images}
     (out / "manifest.json").write_text(json.dumps(manifest, indent=2) + "\n")
     return manifest

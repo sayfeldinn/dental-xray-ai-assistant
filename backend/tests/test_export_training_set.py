@@ -72,3 +72,35 @@ def test_the_export_holds_no_ids_names_or_image_metadata(tmp_path):
     )
     with pytest.raises(FileExistsError):  # a snapshot is never overwritten
         write([r], out, lambda path: buffer.getvalue())
+
+
+def test_the_locked_test_patients_also_get_ground_truth_for_the_evaluator(tmp_path):
+    image_module = pytest.importorskip("PIL.Image")
+    from uuid import UUID
+
+    from app.services.labels import split_of
+
+    buffer = io.BytesIO()
+    image_module.new("L", (100, 50)).save(buffer, format="PNG")
+    by_split = {}
+    while len(by_split) < 3:
+        patient = uuid4()
+        by_split.setdefault(split_of(patient), str(patient))
+    rows = [
+        row(scans={"status": "reviewed", "patient_id": p, "patients": {"training_consent": True}})
+        for p in by_split.values()
+    ]
+    write(rows, tmp_path / "snap", lambda path: buffer.getvalue())
+
+    truth = json.loads((tmp_path / "snap" / "test_ground_truth.json").read_text())
+    [test_image] = list((tmp_path / "snap" / "images" / "test").iterdir())
+    assert [i["file_name"] for i in truth["images"]] == [test_image.name]
+    assert truth["annotations"][0] | {"id": 0, "image_id": 0} == {
+        "id": 0,
+        "image_id": 0,
+        "bbox": [10, 10, 20, 20],
+        "category_id_1": 2,
+        "category_id_2": 5,
+        "category_id_3": 1,
+    }
+    assert split_of(UUID(by_split["test"])) == "test"

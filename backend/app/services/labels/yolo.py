@@ -46,3 +46,33 @@ def yolo_lines(labels: list[dict[str, Any]], width: int, height: int) -> list[st
         class_id = CLASS_NAMES.index(label["disease"])
         lines.append(" ".join([str(class_id), *(f"{v:.6f}" for v in values)]))
     return lines
+
+
+def dentex_ground_truth(
+    images: list[tuple[str, int, int, list[dict[str, Any]]]]
+) -> dict[str, Any]:
+    """
+    Ground truth in the DENTEX "triple" format that ml/eval/evaluate.py reads, so the clinic's locked
+    test set is scored by the same judge as the public one. `images` holds
+    (file_name, width, height, labels); boxes become COCO `[x, y, w, h]`, and the FDI tooth "36"
+    becomes quadrant index 2, tooth index 5 (DENTEX counts from 0).
+    """
+    out: dict[str, Any] = {"images": [], "annotations": []}
+    for image_id, (file_name, width, height, labels) in enumerate(images, 1):
+        out["images"].append(
+            {"id": image_id, "file_name": file_name, "width": width, "height": height}
+        )
+        for label in labels:
+            x1, y1, x2, y2 = label["box"]
+            tooth = label["tooth_fdi"]
+            out["annotations"].append(
+                {
+                    "id": len(out["annotations"]) + 1,
+                    "image_id": image_id,
+                    "bbox": [x1, y1, x2 - x1, y2 - y1],
+                    "category_id_1": int(tooth[0]) - 1,
+                    "category_id_2": int(tooth[1]) - 1,
+                    "category_id_3": CLASS_NAMES.index(label["disease"]),
+                }
+            )
+    return out
