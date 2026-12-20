@@ -37,7 +37,9 @@ def load(path: Path) -> tuple[np.ndarray, tuple[float, float, float]]:
     img = sitk.DICOMOrient(sitk.ReadImage(str(path)), "LPS")
     (x0, y0, z0), (x1, y1, z1) = spec.CROP_VOX
     img = sitk.RegionOfInterest(img, [x1 - x0, y1 - y0, z1 - z0], [x0, y0, z0])
-    return sitk.GetArrayFromImage(img).astype(np.float32), tuple(float(s) for s in img.GetSpacing())
+    return sitk.GetArrayFromImage(img).astype(np.float32), tuple(
+        float(s) for s in img.GetSpacing()
+    )
 
 
 OFFSET = np.array(spec.CROP_VOX[0], dtype=np.float64)
@@ -76,7 +78,12 @@ def bone_mesh(u8: np.ndarray, spacing, iso: int, out: Path) -> dict:
         fh.write(np.array([len(verts), len(faces)], dtype=np.uint32).tobytes())
         fh.write(verts.tobytes())
         fh.write(faces.tobytes())
-    return {"file": out.name, "vertices": int(len(verts)), "triangles": int(len(faces)), "iso": iso}
+    return {
+        "file": out.name,
+        "vertices": int(len(verts)),
+        "triangles": int(len(faces)),
+        "iso": iso,
+    }
 
 
 def arch_curve(n_samples: int) -> tuple[np.ndarray, np.ndarray]:
@@ -98,7 +105,9 @@ def panoramic(u8: np.ndarray, spacing, out: Path) -> tuple[dict, callable]:
     """Average a slab along the arch's normal at every arch point and height."""
     nz, ny, nx = u8.shape
     mm = spacing[0]
-    arc_len_vox = int(np.sum(np.linalg.norm(np.diff(np.array(spec.ARCH_CONTROL_XY), axis=0), axis=1)) * 1.05)
+    arc_len_vox = int(
+        np.sum(np.linalg.norm(np.diff(np.array(spec.ARCH_CONTROL_XY), axis=0), axis=1)) * 1.05
+    )
     k = spec.PANO_SCALE
     pts, normals = arch_curve(arc_len_vox * k)
     half = int(spec.PANO_SLAB_MM / 2 / mm)
@@ -127,7 +136,12 @@ def panoramic(u8: np.ndarray, spacing, out: Path) -> tuple[dict, callable]:
         i = int(np.argmin(np.hypot(pts[:, 0] - p[0], pts[:, 1] - p[1])))
         return [float(i), float((z1 - p[2]) * k)]
 
-    info = {"image": out.name, "width": int(img.shape[1]), "height": int(img.shape[0]), "mm_per_px": mm / k}
+    info = {
+        "image": out.name,
+        "width": int(img.shape[1]),
+        "height": int(img.shape[0]),
+        "mm_per_px": mm / k,
+    }
     return info, project
 
 
@@ -206,7 +220,9 @@ def main() -> None:
     }
     (out / "meta.json").write_text(json.dumps(meta))
     checklist = [dict(c, goto=[round(v) for v in shift(c["goto"])]) for c in spec.CHECKLIST]
-    (out / "findings.json").write_text(json.dumps({"findings": findings, "checklist": checklist}, indent=1))
+    (out / "findings.json").write_text(
+        json.dumps({"findings": findings, "checklist": checklist}, indent=1)
+    )
     print(f"wrote {out}")
 
 

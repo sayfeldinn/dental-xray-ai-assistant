@@ -71,6 +71,7 @@ function ProfileCard({ p }: { p: Patient }) {
         <div><dt className="mb-1 text-xs font-medium uppercase text-slate-500">Medications</dt><dd className="flex flex-wrap gap-1">{chips(p.current_medications, "violet", "None recorded")}</dd></div>
         <div><dt className="mb-1 text-xs font-medium uppercase text-slate-500">Conditions</dt><dd className="flex flex-wrap gap-1">{chips(p.medical_conditions, "amber", "None recorded")}</dd></div>
       </dl>
+      <p className="mt-3 text-xs text-slate-500">{p.training_consent ? "Consented to training use of de-identified radiographs." : "No training consent: this patient's radiographs are never exported for training."}</p>
     </Card>
   );
 }

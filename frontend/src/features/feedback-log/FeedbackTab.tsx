@@ -9,11 +9,17 @@ const KEYS = ["tooth_fdi", "disease", "treatment_category", "description", "stat
 /** Only the fields that differ, so the row reads "AI said X, dentist said Y". */
 export function describeChange(log: FeedbackLog): { field: string; ai: string; dentist: string }[] {
   const show = (v: unknown) => (v === null || v === undefined || v === "" ? "—" : String(v));
-  return KEYS.filter((k) => k in log.dentist_corrected_data || k in log.ai_original_data)
-    .filter((k) => k !== "tooth_fdi")   // shown once as the row's context
-    .filter((k) => k !== "decision" || log.dentist_corrected_data[k] === "rejected")   // the correction type already says "modified"
-    .filter((k) => show(log.ai_original_data[k]) !== show(log.dentist_corrected_data[k]))
-    .map((k) => ({ field: humanize(k), ai: show(log.ai_original_data[k]), dentist: show(log.dentist_corrected_data[k]) }));
+  const ai = log.ai_original_data, dentist = log.dentist_corrected_data;
+  const changes = KEYS.filter((k) => k in dentist || k in ai)
+    // The AI's tooth is the row's context; list it only when the dentist renumbered it.
+    .filter((k) => k !== "tooth_fdi" || (k in dentist && k in ai && show(ai[k]) !== show(dentist[k])))
+    .filter((k) => k !== "decision" || dentist[k] === "rejected")   // the correction type already says "modified"
+    .filter((k) => show(ai[k]) !== show(dentist[k]))
+    .map((k) => ({ field: k === "tooth_fdi" ? "Tooth" : humanize(k), ai: show(ai[k]), dentist: show(dentist[k]) }));
+  // Coordinates mean nothing in a table: say what happened to the box.
+  const aiBox = Array.isArray(ai.box) ? ai.box : null, dentistBox = Array.isArray(dentist.box) ? dentist.box : null;
+  if (dentistBox && String(aiBox) !== String(dentistBox)) changes.push({ field: "Box", ai: aiBox ? "AI box" : "—", dentist: aiBox ? "moved" : "drawn" });
+  return changes;
 }
 
 /** Step 6: every place the dentist departed from the AI on this scan (newest first). */
@@ -23,7 +29,7 @@ export function FeedbackTab({ scanId }: { scanId: string }) {
 
   return (
     <div className="space-y-4">
-      <p className="text-sm text-slate-600">Corrections are recorded automatically when you reject or relabel a finding, report a missed one, or change, override or reject a proposal. Detection corrections are also sent to the model's retraining queue.</p>
+      <p className="text-sm text-slate-600">Corrections are recorded automatically when you reject, relabel, renumber or move a finding, draw a missed one, or change, override or reject a proposal. When you mark the review complete, the findings are also saved as training labels for the next model.</p>
       {summary.data && summary.data.total > 0 && (
         <div className="flex flex-wrap gap-2">
           {Object.entries(summary.data.by_correction_type).map(([k, n]) => <Badge key={k} tone="violet">{humanize(k)}: {n}</Badge>)}

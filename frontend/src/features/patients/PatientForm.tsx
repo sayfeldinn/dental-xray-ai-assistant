@@ -18,6 +18,7 @@ export function PatientForm({ initial, submitLabel, busy, error, onSubmit, onCan
     allergies: initial?.allergies.join(", ") ?? "", current_medications: initial?.current_medications.join(", ") ?? "",
     medical_conditions: initial?.medical_conditions.join(", ") ?? "", notes: initial?.notes ?? "",
   });
+  const [consent, setConsent] = useState(initial?.training_consent ?? false);
   const set = (k: keyof typeof f) => (e: { target: { value: string } }) => setF({ ...f, [k]: e.target.value });
 
   const submit = (e: FormEvent) => {
@@ -27,7 +28,7 @@ export function PatientForm({ initial, submitLabel, busy, error, onSubmit, onCan
       gender: f.gender as Patient["gender"], weight_kg: f.weight_kg ? Number(f.weight_kg) : null,
       allergies: splitList(f.allergies), current_medications: splitList(f.current_medications),
       medical_conditions: splitList(f.medical_conditions), phone: f.phone.trim() || null, email: initial?.email ?? null,
-      notes: f.notes.trim() || null,
+      notes: f.notes.trim() || null, training_consent: consent,
     });
   };
 
@@ -45,6 +46,11 @@ export function PatientForm({ initial, submitLabel, busy, error, onSubmit, onCan
       <Field label="Allergies" hint="Comma separated, e.g. penicillin"><Textarea value={f.allergies} onChange={set("allergies")} /></Field>
       <Field label="Current medications" hint="e.g. warfarin, lisinopril"><Textarea value={f.current_medications} onChange={set("current_medications")} /></Field>
       <div className="sm:col-span-2"><Field label="Medical conditions" hint="e.g. asthma, prosthetic cardiac valve, renal impairment"><Textarea value={f.medical_conditions} onChange={set("medical_conditions")} /></Field></div>
+      <label className="flex items-start gap-2 text-sm sm:col-span-2 lg:col-span-4">
+        <input type="checkbox" className="mt-0.5" checked={consent} onChange={(e) => setConsent(e.target.checked)} />
+        <span>The patient consented to their de-identified radiographs and reviewed findings being used to train the AI.
+          <span className="block text-xs text-slate-500">Without consent, corrections still count for this patient's care but never leave the clinic as training data.</span></span>
+      </label>
       <div className="flex flex-wrap items-center gap-3 sm:col-span-2 lg:col-span-4">
         <Button type="submit" disabled={busy}>{busy ? "Saving…" : submitLabel}</Button>
         {onCancel && <Button variant="ghost" onClick={onCancel}>Cancel</Button>}

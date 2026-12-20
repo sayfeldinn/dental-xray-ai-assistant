@@ -55,6 +55,8 @@ export type CorrectionType =
   | "false_positive"
   | "false_negative"
   | "misclassification"
+  | "box_adjusted"
+  | "tooth_renumbered"
   | "drug_override"
   | "dosage_adjusted"
   | "custom_note";
@@ -94,6 +96,8 @@ export interface Patient {
   current_medications: string[];
   medical_conditions: string[];
   notes: string | null;
+  /** The patient agreed that de-identified scans may be used to train the model. */
+  training_consent: boolean;
   dentist_id?: string | null;
   created_at?: string;
   updated_at?: string;
@@ -112,6 +116,7 @@ export interface PatientCreate {
   current_medications: string[];
   medical_conditions: string[];
   notes?: string | null;
+  training_consent?: boolean;
 }
 
 export type PatientUpdate = Partial<PatientCreate>;
@@ -200,23 +205,58 @@ export interface Finding {
   /** FDI notation, e.g. "36". */
   tooth_fdi: string;
   disease: string;
-  disease_confidence: number;
+  /** Null for a finding the dentist drew (`source: "dentist"`). */
+  disease_confidence: number | null;
   tooth_confidence?: number | null;
   association_confidence?: number | null;
-  /** Bounding box in image pixels: [x1, y1, x2, y2]. */
+  /** Bounding box in image pixels: [x1, y1, x2, y2], as the AI (or the dentist who drew it) placed it. */
   box: number[];
+  /** "dentist" = a lesion the AI missed, drawn by the dentist. */
+  source?: "ai" | "dentist";
   review_status: ReviewStatus;
-  /** The dentist's relabel; when set it wins over `disease`. */
+  /** The dentist's corrections; when set they win over the AI's values (see `effective`). */
   confirmed_disease: string | null;
+  confirmed_box?: number[] | null;
+  confirmed_tooth_fdi?: string | null;
   dentist_notes: string | null;
   reviewed_at?: string | null;
   created_at?: string;
   updated_at?: string;
 }
 
+/** What to show and act on: the dentist's correction wins over the AI's output. */
+export function effective(f: Finding): { disease: string; tooth_fdi: string; box: number[] } {
+  return {
+    disease: f.confirmed_disease ?? f.disease,
+    tooth_fdi: f.confirmed_tooth_fdi ?? f.tooth_fdi,
+    box: f.confirmed_box ?? f.box,
+  };
+}
+
 export interface FindingListResponse {
   findings: Finding[];
   total: number;
+}
+
+export interface LabelSet {
+  id: string;
+  scan_id: string;
+  version: number;
+  model: Record<string, unknown>;
+  labels: { finding_id: string; source: string; tooth_fdi: string; disease: string; box: number[] }[];
+  unlocated_missed: number;
+  created_at: string;
+}
+
+/** Whether a scan's review is complete, and whether it can be used to train the model. */
+export interface ReviewState {
+  scan_id: string;
+  complete: boolean;
+  pending_findings: number;
+  latest: LabelSet | null;
+  usable_for_training: boolean;
+  /** Plain-language reasons it cannot be used for training yet. */
+  blockers: string[];
 }
 
 export interface SafetyWarning {
@@ -339,6 +379,19 @@ export interface FindingReviewInput {
   review_status: "confirmed" | "rejected" | "modified";
   /** Required when `review_status` is "modified". */
   confirmed_disease?: string;
+  /** Only with "modified": the box the dentist moved or resized. */
+  confirmed_box?: number[];
+  /** Only with "modified": the corrected tooth number. */
+  confirmed_tooth_fdi?: string;
+  dentist_notes?: string;
+}
+
+/** A lesion the AI missed, drawn by the dentist. */
+export interface DentistFindingInput {
+  scan_id: string;
+  tooth_fdi: string;
+  disease: string;
+  box: number[];
   dentist_notes?: string;
 }
 

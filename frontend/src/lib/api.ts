@@ -11,6 +11,7 @@
 
 import type {
   ClinicalContext,
+  DentistFindingInput,
   FeedbackListResponse,
   FeedbackLog,
   FeedbackSummary,
@@ -27,6 +28,7 @@ import type {
   PrescriptionCreateInput,
   PrescriptionDecisionInput,
   RecommendationResponse,
+  ReviewState,
   SafetyCheckResult,
   Scan,
   ScanAnalysisResponse,
@@ -155,6 +157,12 @@ export const api = {
   /* findings */
   listFindings: (scanId: string) => request<FindingListResponse>(`/scans/${scanId}/findings`),
   reviewFinding: (input: FindingReviewInput) => request<Finding>("/findings/review", json(input)),
+  addFinding: (input: DentistFindingInput) => request<Finding>("/findings", json(input)),
+  removeFinding: (findingId: string) => request<void>(`/findings/${findingId}`, { method: "DELETE" }),
+
+  /* completed reviews become training labels */
+  reviewState: (scanId: string) => request<ReviewState>(`/scans/${scanId}/review`),
+  completeReview: (scanId: string) => request<ReviewState>(`/scans/${scanId}/review/complete`, json({})),
 
   /* recommendations + decisions */
   generate: (scanId: string, clinicalContext: ClinicalContext) =>

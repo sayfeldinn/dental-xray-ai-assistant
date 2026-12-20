@@ -94,8 +94,11 @@ datasets/
 trained_models/
 checkpoints/
 
-# ML retraining feedback queue (runtime output; the Docker volume is the source of truth)
+# Feedback CSVs written by older versions of the ML service; corrections now live in the database
 ml/feedback/
+
+# Training exports hold patient radiographs (backend/scripts/export_training_set.py)
+training-exports/
 
 # Ultralytics stray predict output (written to CWD by default)
 /runs/

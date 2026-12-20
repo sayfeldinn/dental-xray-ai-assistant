@@ -106,8 +106,6 @@ uvicorn app:app --host 0.0.0.0 --port 8001 --reload
 | `GET` | `/` | health check (`models_loaded`) |
 | `POST` | `/predict` | multipart image -> detections + quadrant boxes + report |
 | `POST` | `/findings` | advisory findings: missing teeth, BDR, fillings, crowns, ... |
-| `POST` | `/feedback/finding` | dentist correction for a single finding |
-| `POST` | `/feedback/report` | accept / edit a generated report |
 
 `/predict` takes an optional `?confidence_threshold=0.20` query parameter
 (`0.0`–`1.0`). Detections are filtered after tooth association; the value is

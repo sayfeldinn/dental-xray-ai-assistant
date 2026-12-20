@@ -9,6 +9,7 @@
  *   x increases toward the patient's LEFT, y toward POSTERIOR, z toward SUPERIOR (LPS).
  * All positions in this file are voxel indices [x, y, z] in that grid.
  */
+import { FINDING_KINDS, diseaseKind, type FindingKind, type FindingKindKey } from "../../lib/findingStyle";
 import { useEffect, useState } from "react";
 
 export const ASSET_BASE = "/cbct-demo";
@@ -39,6 +40,8 @@ export interface CbctFinding {
   tooth: string; // FDI, e.g. "36"
   region: string; // e.g. "Lower left first molar, mesial root"
   severity: Severity;
+  /** Colour category, a key of FINDING_KINDS. Older asset builds lack it; see `cbctKind`. */
+  category?: FindingKindKey;
   confidence: number; // simulated score shown to illustrate the UI
   center: Vec3; // voxel index
   radius_mm: number;
@@ -162,5 +165,13 @@ export function fromPlane(meta: CbctMeta, plane: Plane, col: number, row: number
 
 export const clamp = (n: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, n));
 
-export const SEVERITY_COLOR: Record<Severity, string> = { high: "#e11d48", moderate: "#f59e0b", low: "#0ea5e9" };
+const KIND_BY_ID_PREFIX: [string, FindingKindKey][] = [["rct", "periapical"], ["ian", "canal"], ["sinus", "sinus"], ["artefact", "artefact"]];
+
+/** The finding's colour kind, the same palette as the panoramic, so a colour means one thing everywhere. */
+export function cbctKind(f: Pick<CbctFinding, "id" | "category">): FindingKind {
+  const key = f.category ?? KIND_BY_ID_PREFIX.find(([prefix]) => f.id.startsWith(prefix))?.[1];
+  return key && key in FINDING_KINDS ? FINDING_KINDS[key] : diseaseKind("");
+}
+export const findingColor = (f: Pick<CbctFinding, "id" | "category">) => cbctKind(f).color;
+export const CANAL_COLOR = FINDING_KINDS.canal.color;
 export const SEVERITY_LABEL: Record<Severity, string> = { high: "Needs attention", moderate: "Review", low: "Note" };

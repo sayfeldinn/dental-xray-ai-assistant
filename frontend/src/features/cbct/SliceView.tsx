@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
-  PLANE_AXES, SEVERITY_COLOR, clamp, extractSlice, fromPlane, toPlane,
+  CANAL_COLOR, PLANE_AXES, findingColor, clamp, extractSlice, fromPlane, toPlane,
   type CbctFinding, type CbctStudy, type Plane, type Vec3,
 } from "./cbctData";
 
@@ -103,8 +103,8 @@ export function SliceView({ study, plane, cursor, onCursor, window: win, finding
     // Nerve canal: the part of the path that crosses this slice.
     if (showCanal) {
       for (const canal of meta.nerve_canals) {
-        ctx.fillStyle = "rgba(250, 204, 21, 0.9)";
-        ctx.strokeStyle = "rgba(250, 204, 21, 0.9)";
+        ctx.fillStyle = CANAL_COLOR;
+        ctx.strokeStyle = CANAL_COLOR;
         ctx.lineWidth = 2;
         if (plane === "axial") {
           for (const p of canal.points) if (Math.abs(sliceMm(p)) < 1.2) { const [x, y] = px(p); ctx.beginPath(); ctx.arc(x, y, Math.max(2.5, 1.4 * scale), 0, Math.PI * 2); ctx.fill(); }
@@ -131,7 +131,7 @@ export function SliceView({ study, plane, cursor, onCursor, window: win, finding
         const rMm = Math.sqrt(f.radius_mm ** 2 - d ** 2);
         const [x, y] = px(f.center);
         const sel = f.id === selectedId;
-        ctx.strokeStyle = SEVERITY_COLOR[f.severity];
+        ctx.strokeStyle = findingColor(f);
         ctx.lineWidth = sel ? 3 : 2;
         ctx.setLineDash(sel ? [] : [5, 3]);
         ctx.beginPath();
@@ -144,7 +144,7 @@ export function SliceView({ study, plane, cursor, onCursor, window: win, finding
         const ly = clamp(y - rMm * scale - 20, 2, size.h - 18);
         ctx.fillStyle = "rgba(0,0,0,0.7)";
         ctx.fillRect(lx, ly, tw + 8, 16);
-        ctx.fillStyle = SEVERITY_COLOR[f.severity];
+        ctx.fillStyle = findingColor(f);
         ctx.fillText(label, lx + 4, ly + 12);
       }
     }

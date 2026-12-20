@@ -6,7 +6,7 @@ and saves. Dependencies are injected so tests can run it against in-memory fakes
 """
 
 import logging
-from collections.abc import Awaitable, Callable
+from collections.abc import Callable
 from datetime import UTC, date, datetime
 from uuid import UUID
 
@@ -18,7 +18,13 @@ from app.domain.feedback import (
     FeedbackSummary,
     MissedFindingReport,
 )
-from app.domain.finding import Finding, FindingReviewRequest
+from app.domain.finding import (
+    DentistFindingCreate,
+    Finding,
+    FindingCreate,
+    FindingReviewRequest,
+)
+from app.domain.label_set import ReviewState
 from app.domain.prescription import (
     Prescription,
     PrescriptionCheckRequest,
@@ -28,6 +34,7 @@ from app.domain.prescription import (
     SafetyCheckResult,
 )
 from app.domain.recommendation import RecommendationRequest, RecommendationResponse, TreatmentPlan
+from app.domain.scan import ScanUpdate
 from app.domain.treatment import (
     Treatment,
     TreatmentCreate,
@@ -39,11 +46,12 @@ from app.services.contraindication import ContraindicationChecker, PatientSafety
 from app.services.feedback import (
     finding_feedback,
     missed_finding_feedback,
-    ml_finding_feedback,
     prescription_feedback,
     summarize,
     treatment_feedback,
+    withdrawn_finding_feedback,
 )
+from app.services.labels import build_label_set, count_unlocated
 from app.services.recommendation import RecommendationEngine
 
 logger = logging.getLogger(__name__)
@@ -61,7 +69,7 @@ class ClinicalWorkflowService:
         checker: ContraindicationChecker | None = None,
         today: Callable[[], date] = date.today,
         feedback=None,
-        ml_feedback: Callable[..., Awaitable] | None = None,
+        label_sets=None,
     ):
         self.patients = patients
         self.scans = scans
@@ -72,7 +80,7 @@ class ClinicalWorkflowService:
         self.engine = engine or RecommendationEngine(self.checker)
         self._today = today
         self.feedback = feedback  # clinical_feedback_logs service; None disables the ledger
-        self.ml_feedback = ml_feedback  # DentexClient.submit_feedback; None disables forwarding
+        self.label_sets = label_sets  # scan_label_sets service
 
     # --- Step 4: recommendation ----------------------------------------------
 
@@ -336,15 +344,25 @@ class ClinicalWorkflowService:
         before = await self.findings.get_finding(request.finding_id)
         if not before:
             raise NotFoundError("Finding not found")
+        if before.source == "dentist" and request.review_status == "rejected":
+            raise RuleViolationError("This is your own finding: remove it instead of rejecting it")
+        await self._check_box_in_image(before.scan_id, request.confirmed_box)
+        corrections = {
+            field: getattr(request, field)
+            for field in ("confirmed_box", "confirmed_tooth_fdi")
+            if getattr(request, field) is not None or getattr(before, field) is not None
+        }
         updated = await self.findings.review_finding(
             finding_id=request.finding_id,
             review_status=request.review_status,
             dentist_id=request.dentist_id,
             confirmed_disease=request.confirmed_disease,
             dentist_notes=request.dentist_notes,
+            corrections=corrections,
         )
         if not updated:
             raise NotFoundError("Finding not found")
+        await self._reopen(before.scan_id)
         await self._record(
             finding_feedback(
                 before,
@@ -352,19 +370,155 @@ class ClinicalWorkflowService:
                 request.confirmed_disease,
                 request.dentist_notes,
                 request.dentist_id,
+                confirmed_box=request.confirmed_box,
+                confirmed_tooth_fdi=request.confirmed_tooth_fdi,
             )
         )
         return updated
+
+    async def add_finding(self, request: DentistFindingCreate, dentist_id: UUID | None) -> Finding:
+        """
+        The dentist drew a lesion the AI missed. It becomes a confirmed finding, so it reaches the
+        treatment plan, and it is logged as a false negative of the AI.
+        """
+        scan = await self.scans.get_scan(request.scan_id)
+        if not scan:
+            raise NotFoundError("Scan not found")
+        await self._check_box_in_image(request.scan_id, request.box)
+        finding = await self.findings.create_finding(
+            FindingCreate(
+                scan_id=request.scan_id,
+                patient_id=scan.patient_id,
+                dentist_id=dentist_id,
+                quadrant=int(request.tooth_fdi[0]),
+                tooth_id=int(request.tooth_fdi[1]),
+                tooth_fdi=request.tooth_fdi,
+                disease=request.disease,
+                box=request.box,
+                source="dentist",
+                review_status="confirmed",
+                dentist_notes=request.dentist_notes,
+                reviewed_at=datetime.now(UTC),
+                reviewed_by=dentist_id,
+            )
+        )
+        await self._reopen(request.scan_id)
+        await self._record(
+            missed_finding_feedback(
+                MissedFindingReport(
+                    scan_id=request.scan_id,
+                    tooth_fdi=request.tooth_fdi,
+                    disease=request.disease,
+                    box=request.box,
+                    notes=request.dentist_notes,
+                    dentist_id=dentist_id,
+                )
+            )
+        )
+        return finding
+
+    async def remove_finding(self, finding_id: UUID, dentist_id: UUID | None) -> None:
+        """Undo a finding the dentist drew. AI findings are rejected, never deleted."""
+        finding = await self.findings.get_finding(finding_id)
+        if not finding:
+            raise NotFoundError("Finding not found")
+        if finding.source != "dentist":
+            raise RuleViolationError("AI findings are kept for the record: reject it instead")
+        treatments = await self.treatments.list_treatments(scan_id=finding.scan_id)
+        if any(t.finding_id == finding_id and t.status != "cancelled" for t in treatments):
+            raise ConflictError("A treatment is based on this finding: cancel the treatment first")
+        await self.findings.delete_finding(finding_id)
+        await self._reopen(finding.scan_id)
+        await self._record(withdrawn_finding_feedback(finding, dentist_id))
+
+    # --- completed reviews: training labels -------------------------------------
+
+    async def complete_review(self, scan_id: UUID, dentist_id: UUID | None) -> ReviewState:
+        """
+        The dentist has checked the whole radiograph. Freezes the result as a new label set version.
+        Refused while any finding is pending: an unchecked box would be trained on as if it were true.
+        """
+        scan = await self.scans.get_scan(scan_id)
+        if not scan:
+            raise NotFoundError("Scan not found")
+        if scan.status == "reviewed":
+            raise ConflictError("This review is already complete")
+        if scan.status != "analyzed":
+            raise ConflictError("The AI has not analysed this scan yet")
+        findings = await self.findings.list_findings_by_scan(scan_id)
+        pending = sum(f.review_status == "pending" for f in findings)
+        if pending:
+            raise ConflictError(f"Review the {pending} pending finding(s) first")
+        latest = await self._labels().latest(scan_id)
+        await self._labels().create_label_set(
+            build_label_set(
+                scan,
+                findings,
+                version=latest.version + 1 if latest else 1,
+                reviewer_id=dentist_id,
+                unlocated_missed=count_unlocated(
+                    await self._ledger().list_logs(scan_id=scan_id), findings
+                ),
+            )
+        )
+        await self.scans.update_scan(scan_id, ScanUpdate(status="reviewed"))
+        return await self.review_state(scan_id)
+
+    async def review_state(self, scan_id: UUID) -> ReviewState:
+        scan = await self.scans.get_scan(scan_id)
+        if not scan:
+            raise NotFoundError("Scan not found")
+        patient = await self.patients.get_patient(scan.patient_id)
+        findings = await self.findings.list_findings_by_scan(scan_id)
+        latest = await self._labels().latest(scan_id)
+        complete = scan.status == "reviewed" and latest is not None
+        blockers = []
+        if not complete:
+            blockers.append("The review is not complete")
+        if not (patient and patient.training_consent):
+            blockers.append("The patient's consent to training use is not recorded")
+        if latest and latest.unlocated_missed:
+            blockers.append("A missed finding was reported without a box: draw it on the image")
+        return ReviewState(
+            scan_id=scan_id,
+            complete=complete,
+            pending_findings=sum(f.review_status == "pending" for f in findings),
+            latest=latest,
+            usable_for_training=not blockers,
+            blockers=blockers,
+        )
+
+    async def _reopen(self, scan_id: UUID) -> None:
+        """A change after completion makes the last label set out of date until it is completed again."""
+        scan = await self.scans.get_scan(scan_id)
+        if scan and scan.status == "reviewed":
+            await self.scans.update_scan(scan_id, ScanUpdate(status="analyzed"))
+
+    async def _check_box_in_image(self, scan_id: UUID, box: list[float] | None) -> None:
+        if not box:
+            return
+        scan = await self.scans.get_scan(scan_id)
+        # One pixel of slack for rounding in the browser.
+        if (
+            scan
+            and scan.image_width
+            and scan.image_height
+            and (box[2] > scan.image_width + 1 or box[3] > scan.image_height + 1)
+        ):
+            raise RuleViolationError("The box reaches outside the image")
+
+    def _labels(self):
+        if self.label_sets is None:
+            raise RuleViolationError("Label sets are not configured")
+        return self.label_sets
 
     async def report_missed_finding(self, report: MissedFindingReport) -> FeedbackLog:
         """The dentist saw a lesion the AI did not flag. Logged as a false negative."""
         if not await self.scans.get_scan(report.scan_id):
             raise NotFoundError("Scan not found")
-        entry = missed_finding_feedback(report)
-        log = await self._ledger().create_log(
-            entry
-        )  # this IS the request, so a failed write must surface
-        await self._forward(entry, log)
+        # This write IS the request, so a failure must surface (unlike _record).
+        log = await self._ledger().create_log(missed_finding_feedback(report))
+        await self._reopen(report.scan_id)
         return log
 
     # --- Step 6: feedback ledger ----------------------------------------------
@@ -382,14 +536,13 @@ class ClinicalWorkflowService:
 
     async def _record(self, entry: FeedbackLogCreate | None) -> FeedbackLog | None:
         """
-        Append a ledger row, then forward detection corrections to the ML service's retraining queue.
-        Best effort by design: the dentist's decision is already saved, so a ledger or ML outage is logged
-        for follow-up instead of failing the request or undoing a clinical decision.
+        Append a ledger row. Best effort by design: the dentist's decision is already saved, so a
+        ledger outage is logged for follow-up instead of failing the request or undoing a decision.
         """
         if entry is None or self.feedback is None:
             return None
         try:
-            log = await self.feedback.create_log(entry)
+            return await self.feedback.create_log(entry)
         except Exception:
             logger.exception(
                 "Feedback ledger write failed; decision was saved: %s/%s",
@@ -397,18 +550,6 @@ class ClinicalWorkflowService:
                 entry.correction_type,
             )
             return None
-        await self._forward(entry, log)
-        return log
-
-    async def _forward(self, entry: FeedbackLogCreate, log: FeedbackLog) -> None:
-        payload = ml_finding_feedback(entry)
-        if payload and self.ml_feedback:
-            try:
-                await self.ml_feedback(**payload)
-            except Exception:
-                logger.exception(
-                    "Forwarding feedback to the ML service failed; ledger row %s kept", log.id
-                )
 
     def _ledger(self):
         if self.feedback is None:

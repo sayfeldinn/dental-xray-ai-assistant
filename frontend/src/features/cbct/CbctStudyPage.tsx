@@ -6,7 +6,8 @@ import type { Patient } from "../../lib/types";
 import { Badge, Button, Card, ErrorNote, Spinner } from "../../components/common/ui";
 import { SafetyBadge } from "../../components/common/badges";
 import { WarningList } from "../treatment-plan/WarningList";
-import { SEVERITY_COLOR, SEVERITY_LABEL, useStudy, type CbctFinding, type CbctStudy, type Plane, type Vec3 } from "./cbctData";
+import { FINDING_KINDS } from "../../lib/findingStyle";
+import { cbctKind, findingColor, SEVERITY_LABEL, useStudy, type CbctFinding, type CbctStudy, type Plane, type Vec3 } from "./cbctData";
 import { SliceView, ViewerButton } from "./SliceView";
 import { Volume3D } from "./Volume3D";
 import { PanoramicView } from "./PanoramicView";
@@ -135,9 +136,12 @@ function ReadingTab({ study, verdicts, setVerdict }: { study: CbctStudy; verdict
           <ViewerButton label="Toggle findings" active={showFindings} onClick={() => setShowFindings((v) => !v)}>Findings</ViewerButton>
           <ViewerButton label="Toggle nerve canal" active={showCanal} onClick={() => setShowCanal((v) => !v)}>Nerve canal</ViewerButton>
           <span className="ml-auto flex items-center gap-1.5">
-            <span className="h-2.5 w-2.5 rounded-full" style={{ background: SEVERITY_COLOR.high }} /> needs attention
-            <span className="ml-2 h-2.5 w-2.5 rounded-full" style={{ background: SEVERITY_COLOR.moderate }} /> review
-            <span className="ml-2 h-2.5 w-2.5 rounded-full bg-yellow-400" /> nerve canal
+            {/* Same colours as the panoramic: the colour is the kind of finding, not its urgency. */}
+            {[...new Map([...findings.map(cbctKind), FINDING_KINDS.canal].map((k) => [k.code, k])).values()].map((k, i) => (
+              <span key={k.code} className={`inline-flex items-center gap-1.5 ${i ? "ml-2" : ""}`}>
+                <span className="h-2.5 w-2.5 rounded-full" style={{ background: k.color }} /> {k.label.toLowerCase()}
+              </span>
+            ))}
           </span>
         </div>
         <div className="grid h-[min(78vh,760px)] grid-cols-2 grid-rows-2 gap-2">
@@ -189,7 +193,7 @@ function FindingCard({ f, selected, verdict, onSelect, onVerdict }: { f: CbctFin
   return (
     <Card className={`p-3 ${selected ? "ring-2 ring-brand-600" : ""} ${verdict === "rejected" ? "opacity-60" : ""}`}>
       <div id={`cbct-finding-${f.id}`} className="flex flex-wrap items-center gap-2">
-        <span className="h-3 w-3 rounded-full" style={{ background: SEVERITY_COLOR[f.severity] }} />
+        <span className="h-3 w-3 rounded-full" style={{ background: findingColor(f) }} />
         <button type="button" onClick={onSelect} className="text-left font-semibold hover:underline">Tooth {f.tooth} · {f.title}</button>
         <span className="ml-auto text-xs text-slate-500" title="Simulated score for the demo">sim. {Math.round(f.confidence * 100)}%</span>
       </div>
@@ -292,7 +296,7 @@ function PlanTab({ study, verdicts, patient, onGoRead }: { study: CbctStudy; ver
       {confirmed.map((f) => (
         <Card key={f.id} className="p-4">
           <div className="flex flex-wrap items-center gap-2">
-            <span className="h-3 w-3 rounded-full" style={{ background: SEVERITY_COLOR[f.severity] }} />
+            <span className="h-3 w-3 rounded-full" style={{ background: findingColor(f) }} />
             <h3 className="font-semibold">Tooth {f.tooth} · {f.title}</h3>
             <Badge tone="violet">{f.treatment_category}</Badge>
           </div>

@@ -11,11 +11,13 @@ LPS: x -> patient left, y -> posterior, z -> superior). build_assets.py crops th
 and shifts every coordinate by CROP_VOX[0].
 """
 
-import math
-
 SOURCE = "3D Slicer sample data (PreDentalSurgery CBCT)"
 LICENCE = "public sample used for demonstration only"
-STUDY = {"label": "Sample CBCT study", "acquired": "sample", "field_of_view": "Large field of view, both jaws"}
+STUDY = {
+    "label": "Sample CBCT study",
+    "acquired": "sample",
+    "field_of_view": "Large field of view, both jaws",
+}
 
 # Crop to the jaws and maxillary sinuses: (x0, y0, z0) to (x1, y1, z1), voxels of the original.
 CROP_VOX = ((80, 60, 25), (280, 230, 195))
@@ -27,7 +29,17 @@ MESH_KEEP_COMPONENTS = 2
 WINDOWS = {"bone": [28, 150], "soft": [5, 85]}
 
 # Dental arch through the teeth, axial plane, (x, y), patient right to patient left.
-ARCH_CONTROL_XY = [[122, 172], [128, 145], [140, 118], [156, 100], [178, 92], [200, 100], [216, 118], [228, 145], [236, 172]]
+ARCH_CONTROL_XY = [
+    [122, 172],
+    [128, 145],
+    [140, 118],
+    [156, 100],
+    [178, 92],
+    [200, 100],
+    [216, 118],
+    [228, 145],
+    [236, 172],
+]
 PANO_Z_RANGE = (30, 190)
 PANO_SLAB_MM = 16.0
 PANO_SCALE = 3  # panoramic pixels per voxel
@@ -46,12 +58,25 @@ def _canal_distance(f, nearest_canal_mm, _spacing):
     return "in contact" if gap < 0.5 else f"{gap:.1f} mm"
 
 
-AMOX = {"drug_name": "Amoxicillin", "indication_type": "active_infection", "dosage": "500 mg", "frequency": "every 8 hours", "when": "only with swelling or systemic signs"}
-IBU = {"drug_name": "Ibuprofen", "indication_type": "pain_management", "dosage": "400 mg", "frequency": "every 6 hours as needed", "when": "for pain"}
+AMOX = {
+    "drug_name": "Amoxicillin",
+    "indication_type": "active_infection",
+    "dosage": "500 mg",
+    "frequency": "every 8 hours",
+    "when": "only with swelling or systemic signs",
+}
+IBU = {
+    "drug_name": "Ibuprofen",
+    "indication_type": "pain_management",
+    "dosage": "400 mg",
+    "frequency": "every 6 hours as needed",
+    "when": "for pain",
+}
 
 FINDINGS = [
     {
         "id": "rct-36",
+        "category": "periapical",
         "title": "Root-filled tooth: check the apex",
         "tooth": "36",
         "region": "Lower left first molar with crown and root canal filling",
@@ -72,6 +97,7 @@ FINDINGS = [
     },
     {
         "id": "ian-37",
+        "category": "canal",
         "title": "Roots close to the nerve canal",
         "tooth": "37",
         "region": "Lower left second molar, roots above the inferior alveolar canal",
@@ -92,6 +118,7 @@ FINDINGS = [
     },
     {
         "id": "sinus-26",
+        "category": "sinus",
         "title": "Roots near the sinus floor",
         "tooth": "26",
         "region": "Upper left first molar, below the left maxillary sinus",
@@ -111,6 +138,7 @@ FINDINGS = [
     },
     {
         "id": "sinus-r",
+        "category": "sinus",
         "title": "Possible opacity in the right sinus",
         "tooth": "16",
         "region": "Right maxillary sinus, above the upper right molars",
@@ -130,6 +158,7 @@ FINDINGS = [
     },
     {
         "id": "artefact-46",
+        "category": "artefact",
         "title": "Metal streak artefact",
         "tooth": "46",
         "region": "Around the metal crown of the lower right first molar and the orthodontic brackets",
@@ -150,10 +179,46 @@ FINDINGS = [
 ]
 
 CHECKLIST = [
-    {"id": "quality", "label": "Image quality and artefacts", "hint": "Motion, metal streaks, field of view", "finding_ids": ["artefact-46"], "goto": [128, 128, 100]},
-    {"id": "upper", "label": "Upper teeth and roots", "hint": "Crowns, roots, root fillings", "finding_ids": [], "goto": [178, 110, 122]},
-    {"id": "lower", "label": "Lower teeth and roots", "hint": "Impactions, resorption, fractures", "finding_ids": [], "goto": [178, 110, 88]},
-    {"id": "apices", "label": "Root tips (periapical areas)", "hint": "Dark halos at the apex, especially root-filled teeth", "finding_ids": ["rct-36"], "goto": [232, 150, 60]},
-    {"id": "canal", "label": "Nerve canals", "hint": "Course and distance to roots", "finding_ids": ["ian-37"], "goto": [241, 164, 66]},
-    {"id": "sinus", "label": "Maxillary sinuses", "hint": "Compare both sides in the soft-tissue window", "finding_ids": ["sinus-26", "sinus-r"], "goto": [125, 166, 174]},
+    {
+        "id": "quality",
+        "label": "Image quality and artefacts",
+        "hint": "Motion, metal streaks, field of view",
+        "finding_ids": ["artefact-46"],
+        "goto": [128, 128, 100],
+    },
+    {
+        "id": "upper",
+        "label": "Upper teeth and roots",
+        "hint": "Crowns, roots, root fillings",
+        "finding_ids": [],
+        "goto": [178, 110, 122],
+    },
+    {
+        "id": "lower",
+        "label": "Lower teeth and roots",
+        "hint": "Impactions, resorption, fractures",
+        "finding_ids": [],
+        "goto": [178, 110, 88],
+    },
+    {
+        "id": "apices",
+        "label": "Root tips (periapical areas)",
+        "hint": "Dark halos at the apex, especially root-filled teeth",
+        "finding_ids": ["rct-36"],
+        "goto": [232, 150, 60],
+    },
+    {
+        "id": "canal",
+        "label": "Nerve canals",
+        "hint": "Course and distance to roots",
+        "finding_ids": ["ian-37"],
+        "goto": [241, 164, 66],
+    },
+    {
+        "id": "sinus",
+        "label": "Maxillary sinuses",
+        "hint": "Compare both sides in the soft-tissue window",
+        "finding_ids": ["sinus-26", "sinus-r"],
+        "goto": [125, 166, 174],
+    },
 ]

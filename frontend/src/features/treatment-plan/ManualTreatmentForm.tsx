@@ -2,7 +2,7 @@ import { useState, type FormEvent } from "react";
 import { useMutation } from "@tanstack/react-query";
 import { api } from "../../lib/api";
 import { humanize } from "../../lib/format";
-import { TREATMENT_CATEGORIES, type Finding, type TreatmentCategory } from "../../lib/types";
+import { TREATMENT_CATEGORIES, effective, type Finding, type TreatmentCategory } from "../../lib/types";
 import { Button, Card, ErrorNote, Field, Input, Select } from "../../components/common/ui";
 
 /** A treatment the dentist writes themselves; stored as confirmed because it is already their decision. */
@@ -23,7 +23,7 @@ export function ManualTreatmentForm({ scanId, findings, onDone }: { scanId: stri
         <Field label="Linked finding (optional)">
           <Select value={f.finding_id} onChange={(e) => setF({ ...f, finding_id: e.target.value })}>
             <option value="">None</option>
-            {findings.filter((x) => x.review_status !== "rejected").map((x) => <option key={x.id} value={x.id}>FDI {x.tooth_fdi} · {x.confirmed_disease ?? x.disease}</option>)}
+            {findings.filter((x) => x.review_status !== "rejected").map((x) => <option key={x.id} value={x.id}>FDI {effective(x).tooth_fdi} · {effective(x).disease}</option>)}
           </Select>
         </Field>
         <div className="sm:col-span-2"><Field label="Description"><Input required value={f.description} onChange={(e) => setF({ ...f, description: e.target.value })} /></Field></div>

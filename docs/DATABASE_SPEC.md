@@ -16,6 +16,7 @@ erDiagram
     SCANS ||--o{ FINDINGS : "contains"
     SCANS ||--o{ TREATMENTS : "originates"
     SCANS ||--o{ CLINICAL_FEEDBACK_LOGS : "logs corrections for"
+    SCANS ||--o{ SCAN_LABEL_SETS : "frozen as training labels in"
 
     FINDINGS ||--o{ TREATMENTS : "triggers"
     FINDINGS ||--o{ PRESCRIPTIONS : "associated with"
@@ -23,7 +24,7 @@ erDiagram
     TREATMENTS ||--o{ PRESCRIPTIONS : "includes"
 ```
 
-Deleting a patient cascades to scans, findings, treatments and prescriptions. Deleting a finding sets `treatments.finding_id` / `prescriptions.finding_id` to NULL. `dentist_id` columns reference `auth.users` and are `NULL` until Supabase Auth is wired in (Phase 5).
+Deleting a patient cascades to scans, findings, treatments, prescriptions and training label sets. Deleting a finding sets `treatments.finding_id` / `prescriptions.finding_id` to NULL. `dentist_id` columns reference `auth.users` and are `NULL` until Supabase Auth is wired in (Phase 5).
 
 ---
 
@@ -45,6 +46,7 @@ Longitudinal clinical data needed for safety checks.
 | `allergies` | `TEXT[]` | default `{}` | e.g. `{'penicillin'}` |
 | `current_medications` | `TEXT[]` | default `{}` | e.g. `{'warfarin'}` |
 | `medical_conditions` | `TEXT[]` | default `{}` | e.g. `{'cardiac_endocarditis_risk','gi_ulcer'}` |
+| `training_consent` | `BOOLEAN` | NOT NULL, default `false` | Patient agreed that de-identified scans may train the model; only these are exported |
 
 The three arrays are free text; the backend matches them against alias tables (see `CLINICAL_GUIDELINES.md` §5.11).
 
@@ -56,7 +58,7 @@ The three arrays are free text; the backend matches them against alias tables (s
 | `scan_type` | `VARCHAR(50)` | default `panoramic` | |
 | `image_url` | `TEXT` | NOT NULL | Supabase Storage URL |
 | `storage_path` | `TEXT` | nullable | Path in the `xray-scans` bucket |
-| `status` | `VARCHAR(30)` | IN (`uploaded`,`processing`,`analyzed`,`reviewed`,`failed`) | Lifecycle |
+| `status` | `VARCHAR(30)` | IN (`uploaded`,`processing`,`analyzed`,`reviewed`,`failed`) | Lifecycle. `reviewed` is set only by completing the review, and any later change sets it back to `analyzed` |
 | `raw_ml_output` | `JSONB` | default `{}` | Verbatim `ml/` response |
 | `ai_report` | `TEXT` | nullable | Model-written report |
 | `image_width`, `image_height` | `INT` | nullable | Pixels |
@@ -72,14 +74,16 @@ The three arrays are free text; the backend matches them against alias tables (s
 | `tooth_id` | `INT` | 1–8 | Position from midline |
 | `tooth_fdi` | `VARCHAR(10)` | NOT NULL | e.g. `'36'` |
 | `disease` | `VARCHAR(50)` | NOT NULL | `Caries`, `Deep Caries`, `Periapical Lesion`, `Impacted` |
-| `disease_confidence` | `REAL` | NOT NULL, 0–1 | |
+| `disease_confidence` | `REAL` | 0–1; NOT NULL unless `source = 'dentist'` | |
 | `tooth_confidence`, `association_confidence` | `REAL` | 0–1, nullable | Tooth-localisation scores |
-| `box` | `JSONB` | NOT NULL | `[x1,y1,x2,y2]` pixels |
+| `box` | `JSONB` | NOT NULL | `[x1,y1,x2,y2]` pixels, as the AI (or the dentist who drew it) placed it |
+| `source` | `VARCHAR(10)` | NOT NULL, default `ai`, IN (`ai`,`dentist`) | `dentist` = a lesion the AI missed, drawn by the dentist |
 | `review_status` | `VARCHAR(20)` | default `pending`, IN (`pending`,`confirmed`,`rejected`,`modified`) | Step 3 |
 | `confirmed_disease` | `VARCHAR(50)` | nullable | Dentist's corrected label (`modified`) |
+| `confirmed_box`, `confirmed_tooth_fdi` | `JSONB` / `VARCHAR(10)` | nullable | Dentist's corrected box and tooth (`modified`) |
 | `dentist_notes`, `reviewed_at`, `reviewed_by` | text / timestamptz / UUID | nullable | Review audit |
 
-**Only `confirmed` and `modified` findings feed Step 4**; the label used is `confirmed_disease` if set, else `disease` (`Finding.effective_disease`).
+**Only `confirmed` and `modified` findings feed Step 4**; the dentist's correction wins over the AI's value (`Finding.effective_disease`, `effective_tooth_fdi`, `effective_box`). The AI's own output is never overwritten.
 
 ### 2.4 `treatments`
 Proposed by the recommendation engine, decided by the dentist.
@@ -123,8 +127,22 @@ Immutable audit log, written by `ClinicalWorkflowService` (Phase 4; see `docs/hi
 | `dentist_id` | `UUID` | FK `auth.users`, SET NULL | |
 | `stage` | `VARCHAR(50)` | IN (`finding_detection`,`treatment_recommendation`,`prescription_dosing`) | |
 | `ai_original_data`, `dentist_corrected_data` | `JSONB` | NOT NULL | Before / after snapshots |
-| `correction_type` | `VARCHAR(50)` | IN (`false_positive`,`false_negative`,`misclassification`,`drug_override`,`dosage_adjusted`,`custom_note`) | |
+| `correction_type` | `VARCHAR(50)` | IN (`false_positive`,`false_negative`,`misclassification`,`box_adjusted`,`tooth_renumbered`,`drug_override`,`dosage_adjusted`,`custom_note`) | |
 | `notes` | `TEXT` | nullable | |
+
+### 2.7 `scan_label_sets`
+One immutable snapshot per completed review: the training data for the next model (migration `20261219_training_labels.sql`). Rows are inserted and read, never updated. `backend/scripts/export_training_set.py` turns the latest version of each consented scan into a YOLO dataset.
+
+| Column | Type | Constraints | Description |
+| :--- | :--- | :--- | :--- |
+| `scan_id` | `UUID` | NOT NULL, FK `scans` CASCADE | |
+| `version` | `INT` | NOT NULL, ≥ 1, UNIQUE with `scan_id` | Completing the review again adds a version |
+| `reviewer_id` | `UUID` | FK `auth.users`, SET NULL | |
+| `modality`, `storage_path`, `image_width`, `image_height` | text / int | | The image the labels belong to |
+| `model` | `JSONB` | NOT NULL | Weights and pipeline that made the prediction |
+| `ai_prediction` | `JSONB` | NOT NULL | AI findings with the dentist's verdict on each |
+| `labels` | `JSONB` | NOT NULL | What the dentist says is there: tooth, disease, box, source. No free-text notes |
+| `unlocated_missed` | `INT` | NOT NULL, default 0 | Missed lesions reported without a box; such scans are not exported |
 
 ---
 

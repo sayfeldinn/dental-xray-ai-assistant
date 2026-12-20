@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import * as THREE from "three";
 import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
-import { ASSET_BASE, SEVERITY_COLOR, type CbctFinding, type CbctMeta, type Vec3 } from "./cbctData";
+import { ASSET_BASE, CANAL_COLOR, findingColor, type CbctFinding, type CbctMeta, type Vec3 } from "./cbctData";
 
 /**
  * 3D surface of the scanned jaws (bone isosurface extracted offline from the real volume),
@@ -155,7 +155,7 @@ export function Volume3D({ meta, findings, selectedId, onSelect, cursor, showCan
       const sel = f.id === selectedId;
       const m = new THREE.Mesh(
         new THREE.SphereGeometry(f.radius_mm, 32, 32),
-        new THREE.MeshStandardMaterial({ color: SEVERITY_COLOR[f.severity], emissive: SEVERITY_COLOR[f.severity], emissiveIntensity: sel ? 0.9 : 0.35, transparent: true, opacity: sel ? 0.95 : 0.7 }),
+        new THREE.MeshStandardMaterial({ color: findingColor(f), emissive: findingColor(f), emissiveIntensity: sel ? 0.9 : 0.35, transparent: true, opacity: sel ? 0.95 : 0.7 }),
       );
       m.position.copy(mm(f.center));
       m.userData.id = f.id;
@@ -167,7 +167,7 @@ export function Volume3D({ meta, findings, selectedId, onSelect, cursor, showCan
       for (const c of meta.nerve_canals) {
         if (c.points.length < 2) continue;
         const curve = new THREE.CatmullRomCurve3(c.points.map(mm));
-        s.canals.add(new THREE.Mesh(new THREE.TubeGeometry(curve, 128, 1.3, 10, false), new THREE.MeshStandardMaterial({ color: 0xfacc15, emissive: 0xa16207, emissiveIntensity: 0.6 })));
+        s.canals.add(new THREE.Mesh(new THREE.TubeGeometry(curve, 128, 1.3, 10, false), new THREE.MeshStandardMaterial({ color: CANAL_COLOR, emissive: 0x8a7a00, emissiveIntensity: 0.6 })));
       }
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps

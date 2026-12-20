@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { extractSlice, fromPlane, toPlane, type CbctMeta, type CbctStudy, type Plane, type Vec3 } from "./cbctData";
+import { CANAL_COLOR, cbctKind, extractSlice, fromPlane, toPlane, type CbctMeta, type CbctStudy, type Plane, type Vec3 } from "./cbctData";
 
 // A 4 x 3 x 2 volume whose value encodes its own coordinate: v = x + 10 y + 100 z.
 const dims: Vec3 = [4, 3, 2];
@@ -33,5 +33,15 @@ describe("CBCT slicing", () => {
       expect(at(extractSlice(study, plane, index), c, r)).toBe(2 + 10 + 100);
       expect(fromPlane(meta, plane, c, r, p)).toEqual(p);
     }
+  });
+});
+
+describe("CBCT colours", () => {
+  it("use the panoramic palette by kind, from the category or, for older assets, the id", () => {
+    expect(cbctKind({ id: "x", category: "periapical" }).code).toBe("PA");
+    expect(cbctKind({ id: "ian-37" }).color).toBe(CANAL_COLOR);
+    expect(cbctKind({ id: "sinus-r" }).code).toBe("SIN");
+    expect(cbctKind({ id: "artefact-46" }).code).toBe("ART");
+    expect(cbctKind({ id: "something-new" }).code).toBe("?");
   });
 });

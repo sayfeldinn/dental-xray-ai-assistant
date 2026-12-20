@@ -3,15 +3,14 @@ DentalAI - Feedback Domain Models (Step 6)
 Append-only ledger of where the dentist departed from what the AI proposed.
 """
 
-import re
 from datetime import datetime
 from typing import Any, Literal
 from uuid import UUID
 
-from pydantic import Field, field_validator
+from pydantic import Field
 
 from .base import BaseEntity, IdentifiedEntity
-from .finding import DISEASE_LABELS
+from .finding import DiseaseLabel, PixelBox, ToothFdi
 
 # Mirror the CHECK constraints in supabase/schema.sql (clinical_feedback_logs).
 FeedbackStage = Literal["finding_detection", "treatment_recommendation", "prescription_dosing"]
@@ -19,12 +18,12 @@ CorrectionType = Literal[
     "false_positive",
     "false_negative",
     "misclassification",
+    "box_adjusted",
+    "tooth_renumbered",
     "drug_override",
     "dosage_adjusted",
     "custom_note",
 ]
-
-FDI_PATTERN = re.compile(r"^[1-4][1-8]$")
 
 
 class FeedbackLogCreate(BaseEntity):
@@ -44,29 +43,17 @@ class FeedbackLog(FeedbackLogCreate, IdentifiedEntity):
 
 
 class MissedFindingReport(BaseEntity):
-    """The dentist saw a lesion the model did not flag (a false negative)."""
+    """
+    The dentist saw a lesion the model did not flag (a false negative). Without a box the lesion
+    cannot be located, so its scan is held back from training: prefer `POST /findings`.
+    """
 
     scan_id: UUID
-    tooth_fdi: str = Field(..., description="FDI notation, e.g. '36'")
-    disease: str
+    tooth_fdi: ToothFdi = Field(..., description="FDI notation, e.g. '36'")
+    disease: DiseaseLabel
+    box: PixelBox | None = None
     notes: str | None = None
     dentist_id: UUID | None = None
-
-    @field_validator("tooth_fdi")
-    @classmethod
-    def _valid_fdi(cls, value: str) -> str:
-        if not FDI_PATTERN.match(value):
-            raise ValueError(
-                "tooth_fdi must be a permanent-tooth FDI code: quadrant 1-4 then tooth 1-8"
-            )
-        return value
-
-    @field_validator("disease")
-    @classmethod
-    def _valid_disease(cls, value: str) -> str:
-        if value not in DISEASE_LABELS:
-            raise ValueError(f"disease must be one of {', '.join(DISEASE_LABELS)}")
-        return value
 
 
 class FeedbackListResponse(BaseEntity):
@@ -75,7 +62,7 @@ class FeedbackListResponse(BaseEntity):
 
 
 class FeedbackSummary(BaseEntity):
-    """Counts the review UI and the retraining queue read; computed from the ledger, never stored."""
+    """Counts the review UI reads; computed from the ledger, never stored."""
 
     total: int
     by_stage: dict[str, int]

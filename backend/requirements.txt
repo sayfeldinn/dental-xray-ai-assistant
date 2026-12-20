@@ -27,8 +27,8 @@ PyJWT[crypto]==2.9.0
 # Environment Variables
 python-dotenv==1.0.0
 
-# Image Processing (optional, for future enhancements)
-# Pillow==10.2.0
+# Image processing: strips metadata from radiographs in the training export
+Pillow==10.4.0
 
 # Python: use 3.11 or 3.12 (CI runs 3.12). 3.14 breaks pydantic-core / supabase wheels.
 

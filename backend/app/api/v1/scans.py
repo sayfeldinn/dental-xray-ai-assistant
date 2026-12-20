@@ -8,10 +8,18 @@ from uuid import UUID
 
 from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, UploadFile
 
-from app.api.deps import AuthenticatedDentist, get_access, get_current_dentist, get_ingestion
+from app.api.deps import (
+    AuthenticatedDentist,
+    get_access,
+    get_current_dentist,
+    get_ingestion,
+    get_workflow,
+)
 from app.domain.finding import FindingListResponse
+from app.domain.label_set import ReviewState
 from app.domain.scan import Scan, ScanAnalysisResponse, ScanListResponse, ScanUpdate
 from app.services.access import AccessService
+from app.services.clinical_workflow import ClinicalWorkflowService
 from app.services.scan_ingestion import ScanIngestionService
 from app.services.supabase_client import finding_service, scan_service
 
@@ -93,6 +101,10 @@ async def update_scan(
 ):
     """Update a scan record (status, notes)."""
     await access.scan(scan_id, dentist)
+    if scan_data.status == "reviewed":
+        raise HTTPException(
+            status_code=422, detail="Use POST /scans/{scan_id}/review/complete to finish a review"
+        )
     scan = await scan_service.update_scan(scan_id, scan_data)
     if not scan:
         raise HTTPException(status_code=404, detail="Scan not found")
@@ -113,6 +125,33 @@ async def get_scan_findings(
     await access.scan(scan_id, dentist)
     findings = await finding_service.list_findings_by_scan(scan_id)
     return FindingListResponse(findings=findings, total=len(findings))
+
+
+@router.get("/{scan_id}/review", response_model=ReviewState)
+async def get_review_state(
+    scan_id: UUID,
+    dentist: AuthenticatedDentist = Depends(get_current_dentist),
+    access: AccessService = Depends(get_access),
+    workflow: ClinicalWorkflowService = Depends(get_workflow),
+):
+    """Whether the review is complete, and whether the scan can be used for training."""
+    await access.scan(scan_id, dentist)
+    return await workflow.review_state(scan_id)
+
+
+@router.post("/{scan_id}/review/complete", response_model=ReviewState)
+async def complete_review(
+    scan_id: UUID,
+    dentist: AuthenticatedDentist = Depends(get_current_dentist),
+    access: AccessService = Depends(get_access),
+    workflow: ClinicalWorkflowService = Depends(get_workflow),
+):
+    """
+    Mark the whole radiograph as checked and save its labels as a new version.
+    Refused with 409 while findings are pending. Any later change reopens the review.
+    """
+    await access.scan(scan_id, dentist)
+    return await workflow.complete_review(scan_id, dentist.id)
 
 
 @router.post("/{scan_id}/reanalyze", response_model=ScanAnalysisResponse)

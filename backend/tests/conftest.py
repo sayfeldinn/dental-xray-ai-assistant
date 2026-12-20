@@ -25,8 +25,10 @@ from uuid import UUID, uuid4
 import pytest
 from app.domain.feedback import FeedbackLog
 from app.domain.finding import Finding
+from app.domain.label_set import LabelSet
 from app.domain.patient import Patient
 from app.domain.prescription import Prescription
+from app.domain.scan import Scan
 from app.domain.treatment import Treatment
 
 DENTIST_ID = UUID("00000000-0000-4000-8000-00000000d001")  # the signed-in dentist in HTTP tests
@@ -43,6 +45,7 @@ def make_patient(
     conditions=(),
     patient_id: UUID | None = None,
     dentist_id: UUID | None = DENTIST_ID,
+    training_consent: bool = False,
 ) -> Patient:
     return Patient(
         id=patient_id or uuid4(),
@@ -57,6 +60,7 @@ def make_patient(
         current_medications=list(medications),
         medical_conditions=list(conditions),
         dentist_id=dentist_id,
+        training_consent=training_consent,
         created_at=NOW,
         updated_at=NOW,
     )
@@ -106,12 +110,29 @@ class FakeScans:
         self.rows: dict[UUID, object] = {}
 
     def add(self, patient_id: UUID) -> UUID:
-        scan = type("Scan", (), {"id": uuid4(), "patient_id": patient_id})()
+        scan = Scan(
+            id=uuid4(),
+            patient_id=patient_id,
+            image_url="scan.png",
+            storage_path="patients/p/scan.png",
+            status="analyzed",
+            image_width=1000,
+            image_height=500,
+            raw_ml_output={"model": {"pipeline_version": "v3"}, "confidence_threshold": 0.2},
+            created_at=NOW,
+            updated_at=NOW,
+        )
         self.rows[scan.id] = scan
         return scan.id
 
     async def get_scan(self, scan_id):
         return self.rows.get(scan_id)
+
+    async def update_scan(self, scan_id, data):
+        self.rows[scan_id] = self.rows[scan_id].model_copy(
+            update=data.model_dump(exclude_unset=True)
+        )
+        return self.rows[scan_id]
 
 
 class FakeFindings:
@@ -128,18 +149,33 @@ class FakeFindings:
         dentist_id=None,
         confirmed_disease=None,
         dentist_notes=None,
+        corrections=None,
     ):
         f = await self.get_finding(finding_id)
         if not f:
             return None
-        changes = {"review_status": review_status, "reviewed_at": NOW}
-        if confirmed_disease:
-            changes["confirmed_disease"] = confirmed_disease
+        changes = {
+            "review_status": review_status,
+            "reviewed_at": NOW,
+            "confirmed_disease": confirmed_disease,
+            **(corrections or {}),
+        }
         if dentist_notes:
             changes["dentist_notes"] = dentist_notes
         updated = Finding(**{**f.model_dump(), **changes})
         self.rows[self.rows.index(f)] = updated
         return updated
+
+    async def create_finding(self, data):
+        f = Finding(**data.model_dump(), id=uuid4(), created_at=NOW, updated_at=NOW)
+        self.rows.append(f)
+        return f
+
+    async def delete_finding(self, finding_id):
+        self.rows = [f for f in self.rows if f.id != finding_id]
+
+    async def list_findings_by_scan(self, scan_id):
+        return [f for f in self.rows if f.scan_id == scan_id]
 
     async def get_confirmed_findings(self, scan_id):
         return [
@@ -251,6 +287,20 @@ class FakeFeedback:
         ]
 
 
+class FakeLabelSets:
+    def __init__(self):
+        self.rows: list[LabelSet] = []
+
+    async def create_label_set(self, data):
+        row = LabelSet(**data.model_dump(), id=uuid4(), created_at=NOW)
+        self.rows.append(row)
+        return row
+
+    async def latest(self, scan_id):
+        rows = [r for r in self.rows if r.scan_id == scan_id]
+        return max(rows, key=lambda r: r.version, default=None)
+
+
 class World:
     """A patient with one scan, wired into a ClinicalWorkflowService on fakes."""
 
@@ -265,13 +315,7 @@ class World:
         self.prescriptions = FakePrescriptions(self.treatments)
         self.scan_id = self.scans.add(patient.id)
         self.feedback = FakeFeedback()
-        self.ml_calls: list[dict] = []
-        self.ml_fail = False
-
-        async def ml_feedback(**payload):
-            if self.ml_fail:
-                raise RuntimeError("ml down")
-            self.ml_calls.append(payload)
+        self.label_sets = FakeLabelSets()
 
         self.workflow = ClinicalWorkflowService(
             self.patients,
@@ -281,7 +325,7 @@ class World:
             self.prescriptions,
             today=lambda: TODAY,
             feedback=self.feedback,
-            ml_feedback=ml_feedback,
+            label_sets=self.label_sets,
         )
 
     def add_finding(self, **kwargs) -> Finding:
