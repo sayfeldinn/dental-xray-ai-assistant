@@ -6,8 +6,12 @@
 Their title/team lines were patched to the two-person roster on 2026-11-18, so no
 binary mentions any other person.
 
+**Correction (2026-12-20):** the evaluator's AP was fixed and all stored predictions were
+re-scored, so AP/mAP rows changed (v3 mAP@0.5 54.2 → 61.1); precision, recall and
+accuracy rows did not. The unreproducible headline table (row 5b) is withdrawn.
+
 Status: ✅ verified in the repo · ⬜ must be applied/captured before submission · ⚠️ known
-limitation that must stay visible.
+limitation that must stay visible · ❌ withdrawn, must not be used.
 
 ## 1. Content claims
 
@@ -18,15 +22,15 @@ limitation that must stay visible.
 | 3 | 11-class findings = advisory only, excluded from the report | `pipeline_config.json`; `findings_*.json`; `ScanPage.tsx` | ✅ |
 | 4 | Data: DENTEX 2023 (540/94 tooth; 10,120/9,848/107 disease mix) + OralXrays; DentalOPG advisory; Romanian external | `pipeline_config.json` `training`; `FACTS.md` §2 | ✅ |
 | 5 | Locked-50: 50 images, 182 lesions | `evaluation_report_v3.md` | ✅ |
-| 5b | **Headline detection results: overall P 82.6 / R 79.7 / F1 81.1; Impacted 90.0/92.5, Deep Caries 82.4/78.1, Caries 80.6/76.2, Periapical 77.8/77.8** | presenter's evaluation run — **evidence file not yet attached**; not reproduced by `ml/eval/evaluate.py`; GT counts (40/101/9/32) match locked-50 | ⚠️ **PENDING — blocker** |
-| 6 | Earlier harness run: mAP@0.5 54.2 (really mean per-class precision — true VOC mAP 60.9); mAP@0.5:0.95 38.2; mAP@0.75 42.5; AR@0.5:0.95 51.3; P 44.6 [39.1–50.2]; R 74.2 [67.4–80.0] | `evaluation_report_v3.md`; AP defect documented in `docs/CLEANUP.md` | ✅ traceable / ⚠️ mislabelled metric |
-| 7 | Earlier harness per-class AP: Impacted 75.0, Caries 35.3, Periapical 55.6, Deep Caries 51.1 (equals precision; true AP50 Impacted 86.2, Caries 46.9, Periapical 55.6, Deep Caries 55.2) | `evaluation_report_v3.md` | ✅ traceable / ⚠️ mislabelled metric |
+| 5b | ~~Headline table overall P 82.6 / R 79.7 / F1 81.1 (with per-class rows)~~ — **withdrawn 2026-12-20**; replaced by rows 6–7 | not reproducible from any stored predictions (4 of 5 rows impossible from whole-lesion counts under one-to-one matching); must not appear in the deck, summary or Q&A | ❌ withdrawn |
+| 6 | v3 locked-50: mAP@0.5 61.1; mAP@0.5:0.95 38.7; mAP@0.75 41.8; AR@0.5:0.95 51.3; P 44.6 [39.1–50.2]; R 74.2 [67.4–80.0]; F1 55.7; 303 predictions (conf 0.20) | `evaluation_report_v3.md` (re-scored 2026-12-20 after the AP fix in `ml/eval/metrics.py`) | ✅ |
+| 7 | v3 per-class AP@0.5: Impacted 86.2, Caries 46.9, Periapical 55.6, Deep Caries 55.9 (precision 75.0 / 35.3 / 55.6 / 51.1 is a separate, unchanged column) | `evaluation_report_v3.md` (AP fix 2026-12-20) | ✅ |
 | 8 | Matched-label accuracy: disease 89.0, tooth 91.7, quadrant 100, joint 82.8 (n=145) | `evaluation_report_v3.md` | ✅ |
 | 9 | End-to-end: tooth 73.1, joint 65.9 (n=182) | `paired_significance_v2_v3.md` | ✅ |
 | 10 | Threshold sweep 0.20/0.30/0.50 = P44.6/R74.2, P51.4/R69.2, P68.0/R57.1 | `evaluation_report_v3.md` §4 | ✅ |
-| 11 | v2→v3: recall +9.9 pp, tooth +7.7 pp, joint +8.8 pp significant; mAP +2.5 ns | `paired_significance_v2_v3.md` | ✅ |
-| 12 | v4 rejected: joint −5.5 pp, p=0.029; mAP +0.8 ns | `paired_significance_v3_v4.md` | ✅ |
-| 13 | External Romanian: 175 images, mAP 43.3, Caries AP 17.7, P 48.8, R 50.3 | `disease_cross_hospital.json` | ✅ |
+| 11 | v2→v3: mAP@0.5 +11.0 pp [+3.2, +19.2] significant (was "+2.5 ns" before the AP fix); Caries AP +15.5; recall +9.9 pp, tooth +7.7 pp, joint +8.8 pp significant | `paired_significance_v2_v3.md` (re-scored 2026-12-20) | ✅ |
+| 12 | v4 rejected: joint −5.5 pp, p=0.029; mAP@0.5 −0.5 [−5.7, +5.0] (was "+0.8 ns" before the AP fix); Caries AP −6.3 | `paired_significance_v3_v4.md` (re-scored 2026-12-20) | ✅ |
+| 13 | External Romanian: 175 images, mAP 43.3, Caries AP 17.7, P 48.8, R 50.3 | `disease_cross_hospital.json` (Ultralytics validator, conf 0.001; not affected by the AP defect; comparison with locked-50 approximate) | ✅ |
 | 14 | Missing teeth: F1 0.796, P 0.896, R 0.717, AUC 0.931; rule baseline 0.733 | `missing_teeth_model_results.json` | ✅ |
 | 15 | Findings: in-hospital mAP 59.4 / P 57.6 / R 62.7; cross-hospital mAP 11.8 | `findings_test_metrics.json`; `findings_cross_hospital.json` | ✅ |
 | 16 | 26 contraindication rules, source-backed, not clinician-validated | `docs/CLINICAL_GUIDELINES.md`; `FACTS.md` §10 | ✅ / ⚠️ |
@@ -49,7 +53,9 @@ limitation that must stay visible.
 | --- | --- |
 | Coordinator + Random Forest, 300 trees, 15 features | v1 architecture; replaced by tooth + disease detectors |
 | 97.54% disease / 76.23% tooth / 75.41% joint on 23 images | v1 benchmark; superseded by locked-50 |
-| "No held-out mAP/recall" | false; v3 has mAP 54.2 / R 74.2 |
+| "No held-out mAP/recall" | false; v3 has mAP@0.5 61.1 / R 74.2 on locked-50 (`evaluation_report_v3.md`, AP fix 2026-12-20) |
+| Headline P 82.6 / R 79.7 / F1 81.1 table | withdrawn 2026-12-20: not reproducible |
+| v3 mAP 54.2 and per-class AP equal to precision | defective AP; corrected to 61.1 (rows 6–7) |
 | 171 backend / 25 frontend / 14 frontend / 196 total | inconsistent and stale; current is 176/29 |
 | "UNVERIFIED" names and competitor "verify" cells | not submission-ready; replace with confirmed roles/names |
 | "Model improves with feedback" | no retraining |

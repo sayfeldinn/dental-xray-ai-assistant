@@ -8,13 +8,17 @@ needed for the demo, it does not go in.
 `feature/conference-v3` based on `main` `c78a525`. Tests: **176 backend / 29 frontend**.
 The binary deck/summary are still v2 and must be updated from `DECK_V3_REWRITE.md`.
 
+**Correction (2026-12-20):** the evaluator's AP was fixed and all AP/mAP numbers were
+re-scored (v3 mAP@0.5 54.2 → 61.1); the unreproducible P 82.6 / R 79.7 / F1 81.1 table
+was withdrawn (blocker 0). Charts built on the old AP values must be regenerated.
+
 ---
 
 ## 1. Must-fix before submission
 
 | # | Item | Owner | Done |
 | ---: | --- | --- | :---: |
-| 0 | **Attach the evidence for the headline results table (overall P 82.6 / R 79.7 / F1 81.1). Record the command, weights, GT file and matching protocol, or re-run `ml/eval/evaluate.py` on locked-50 so the table is reproducible. Until then the deck must not ship it.** | `sayfeldinn` | ☐ **BLOCKER** |
+| 0 | ~~Attach the evidence for the headline results table (overall P 82.6 / R 79.7 / F1 81.1).~~ **Resolved 2026-12-20: withdrawn — not reproducible; replaced by reproducible harness numbers** (`ml/eval/evaluate.py`, `evaluation_report_v3.md`: mAP@0.5 61.1, P 44.6, R 74.2). The deck must not show the withdrawn table. | `sayfeldinn` | ✅ |
 | 1 | Confirm the two-person roster on the title slide and in `CITATION.cff` (`sayfeldinn`, `Seif-shawky`) | Both | ✅ |
 | 2 | Apply `DECK_V3_REWRITE.md` to the PPTX: numbers, architecture, advisory, tests, team | Both | ☐ |
 | 3 | Replace the v2 screenshots with current UI (advisory panel, dashed missing boxes, threshold, provenance, zoom) | `Seif-shawky` | ☐ |
@@ -39,7 +43,8 @@ The binary deck/summary are still v2 and must be updated from `DECK_V3_REWRITE.m
 - [ ] Apply all text changes to the PPTX from `DECK_V3_REWRITE.md` (slides 1–7 + B1–B10).
 - [ ] Replace the summary text with the §4 abstract; keep it to one A4 page.
 - [ ] Delete the old numbers everywhere: 97.54, 76.23, 75.41, 23 images, 122 detections,
-      171, 25, 14, 196, "coordinator", "random forest".
+      171, 25, 14, 196, "coordinator", "random forest" — and, since 2026-12-20, the
+      withdrawn 82.6 / 79.7 / 81.1 table and the defective-AP 54.2.
 - [ ] Run `grep -R` on the final text for those strings; zero hits.
 
 ### Thu 19 Nov — visuals and PDF
@@ -131,7 +136,9 @@ laptop.
 
 - "97.5% accuracy", "76.2% tooth", "75.4% joint" (v1, 23 images).
 - "Coordinator + random forest" (v1).
-- "No held-out mAP" (false since v3).
+- "No held-out mAP" (false since v3: locked-50 mAP@0.5 61.1, recall 74.2).
+- "P 82.6 / R 79.7 / F1 81.1" (withdrawn 2026-12-20, not reproducible) and "mAP 54.2"
+  (defective AP; corrected to 61.1).
 - "The model improves with feedback" (no retraining).
 - "Clinically validated" / "clinician-reviewed rules" (no reader study/pilot).
 - "Diagnoses" / "replaces the dentist" / "autonomous".
