@@ -11,7 +11,7 @@ STAGE="${1:-/tmp/opencode/kaggle_out_retrain}"
 
 mkdir -p "$STAGE/run" "$STAGE/candidate"
 echo "==> downloading the retraining run"
-"$KAGGLE_BIN" kernels output sayfeldin/dentalai-retrain-clinic -p "$STAGE/run"
+"$KAGGLE_BIN" kernels output "${KAGGLE_USER:-sayfeldin}/dentalai-retrain-clinic" -p "$STAGE/run"
 
 cp "$REPO"/ml/weights/*.pt "$STAGE/candidate/"
 cp "$STAGE/run/pathology_retrain_best.pt" "$STAGE/candidate/disease_best.pt"

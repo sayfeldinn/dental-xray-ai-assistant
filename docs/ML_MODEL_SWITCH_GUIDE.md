@@ -534,12 +534,31 @@ training data. The loop, end to end:
    `python notebooks/upload_clinic_export.py training-exports/<snapshot>`.
    It bundles `ml/training/clinic_mix.py`. Check the data-sharing agreement
    names Kaggle first (`docs/TRAINING_DATA_CONSENT.md`).
-3. **Train**: `python notebooks/push_kaggle.py --only retrain` runs
-   `15_retrain_with_clinic_labels.ipynb`: the v3 recipe plus the clinic's train
-   images (oversampled) and val images. The clinic test split is never staged.
-   To train elsewhere (Colab, a rented GPU), run the same notebook there with the
-   export and `clinic_mix.py` under its input folder.
-4. **Fetch**: `./notebooks/fetch_retrain.sh` downloads the run and builds a
+3. **Train**, either way:
+   - **Full retrain on Kaggle** (free GPU): `python notebooks/push_kaggle.py --only retrain`
+     runs `15_retrain_with_clinic_labels.ipynb`: the v3 recipe plus the clinic's
+     train images (oversampled) and val images. The clinic test split is never
+     staged. Any Kaggle account works: create one, phone-verify it (Settings →
+     Phone verification; needed for GPU and internet), put the API token in
+     `~/.kaggle/kaggle.json`, `pip install kaggle`, and prefix steps 2-4 with
+     `KAGGLE_USER=<your username>`. Without the private wheels dataset the notebook
+     installs ultralytics from PyPI. Colab or a rented GPU can run the same notebook.
+   - **Fine-tune on a laptop** (Apple Silicon or CPU), no Kaggle needed:
+
+     ```bash
+     uv venv ml/.venv-train --python 3.12
+     uv pip install --python ml/.venv-train/bin/python -r ml/training/requirements-mac.txt
+     ml/.venv-train/bin/python ml/training/fetch_dentex_replay.py --count 300   # once, ~200 MB
+     ml/.venv-train/bin/python ml/training/finetune_local.py --smoke            # can this machine train?
+     ml/.venv-train/bin/python ml/training/finetune_local.py --export training-exports/<snapshot> --name clinic-1
+     ```
+
+     It starts from the production disease model and trains on the clinic scans
+     plus DENTEX "replay" images, so it does not forget the public data. It writes
+     `ml/training/runs/<name>/candidate/` (production weights + the new disease
+     model), which replaces step 4's download. Cheaper than a full retrain, and
+     judged by exactly the same promotion rule.
+4. **Fetch** (Kaggle only): `./notebooks/fetch_retrain.sh` downloads the run and builds a
    candidate weights folder (production weights + the new `disease_best.pt`).
    `ml/weights/` is not touched.
 5. **Score** incumbent and candidate on both locked sets (one `--out-dir` each):

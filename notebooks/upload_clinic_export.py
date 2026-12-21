@@ -11,7 +11,7 @@ the first upload, make sure the clinic's data-sharing agreement names Kaggle
 
 Usage:
     python notebooks/upload_clinic_export.py training-exports/<snapshot> [--dry-run]
-    KAGGLE_CLINIC_DATASET=<user>/dentalai-clinic-labels  (default below)
+    KAGGLE_USER=<your Kaggle username>  (dataset <user>/dentalai-clinic-labels)
 """
 
 import argparse
@@ -24,7 +24,8 @@ from pathlib import Path
 
 REPO = Path(__file__).resolve().parent.parent
 KAGGLE = os.environ.get("KAGGLE_BIN", "kaggle")
-DATASET = os.environ.get("KAGGLE_CLINIC_DATASET", "sayfeldin/dentalai-clinic-labels")
+OWNER = os.environ.get("KAGGLE_USER", "sayfeldin")
+DATASET = os.environ.get("KAGGLE_CLINIC_DATASET", f"{OWNER}/dentalai-clinic-labels")
 STAGE = Path(os.environ.get("KAGGLE_STAGE", "/tmp/opencode/kaggle_clinic"))
 
 

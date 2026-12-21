@@ -145,3 +145,8 @@ data_exports/
 # CBCT concept preview assets: generated from a 3D Slicer sample whose licence is not stated,
 # so they are rebuilt locally (scripts/cbct_demo/fetch_sample.sh) and never committed.
 frontend/public/cbct-demo/
+
+# Laptop training: environment, downloaded replay images, runs (weights)
+ml/.venv-train/
+ml/training/data/
+ml/training/runs/
