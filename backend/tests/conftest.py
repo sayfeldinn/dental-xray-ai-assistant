@@ -128,6 +128,13 @@ class FakeScans:
     async def get_scan(self, scan_id):
         return self.rows.get(scan_id)
 
+    def owned_by(self, dentist_id, patients: "FakePatients"):
+        return [
+            s
+            for s in self.rows.values()
+            if (p := patients.rows.get(s.patient_id)) and p.dentist_id == dentist_id
+        ]
+
     async def update_scan(self, scan_id, data):
         self.rows[scan_id] = self.rows[scan_id].model_copy(
             update=data.model_dump(exclude_unset=True)
@@ -300,6 +307,26 @@ class FakeLabelSets:
         rows = [r for r in self.rows if r.scan_id == scan_id]
         return max(rows, key=lambda r: r.version, default=None)
 
+    async def rows_for_dentist(self, dentist_id):
+        """Joined like the Supabase query: label set + scan + patient consent."""
+        scans = {s.id: s for s in self.world.scans.owned_by(dentist_id, self.world.patients)}
+        return [
+            {
+                **r.model_dump(mode="json"),
+                "scans": {
+                    "status": scans[r.scan_id].status,
+                    "patient_id": str(scans[r.scan_id].patient_id),
+                    "patients": {
+                        "training_consent": self.world.patients.rows[
+                            scans[r.scan_id].patient_id
+                        ].training_consent
+                    },
+                },
+            }
+            for r in self.rows
+            if r.scan_id in scans
+        ]
+
 
 class World:
     """A patient with one scan, wired into a ClinicalWorkflowService on fakes."""
@@ -316,6 +343,8 @@ class World:
         self.scan_id = self.scans.add(patient.id)
         self.feedback = FakeFeedback()
         self.label_sets = FakeLabelSets()
+        self.label_sets.world = self
+        self.scans.statuses_for_dentist = self._statuses
 
         self.workflow = ClinicalWorkflowService(
             self.patients,
@@ -327,6 +356,9 @@ class World:
             feedback=self.feedback,
             label_sets=self.label_sets,
         )
+
+    async def _statuses(self, dentist_id):
+        return [s.status for s in self.scans.owned_by(dentist_id, self.patients)]
 
     def add_finding(self, **kwargs) -> Finding:
         f = make_finding(scan_id=self.scan_id, patient_id=self.patient.id, **kwargs)

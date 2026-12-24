@@ -351,6 +351,7 @@ try:
         and drawn["disease_confidence"] is None,
         f"HTTP {r.status_code}",
     )
+    dash0 = c.get(f"{BACKEND}/training/summary", headers=H).json()
     r = c.post(f"{BACKEND}/scans/{scan_id}/review/complete", headers=H)
     state = r.json()
     check(
@@ -393,6 +394,15 @@ try:
         f"{SB}/rest/v1/scan_label_sets?select=version&scan_id=eq.{scan_id}", headers=admin
     ).json()
     check("both label versions are in the database", sorted(x["version"] for x in sets) == [1, 2])
+    r = c.get(f"{BACKEND}/training/summary", headers=H)
+    dash1 = r.json()
+    check(
+        "training dashboard counts the completed review once (latest version only)",
+        r.status_code == 200
+        and dash1["completed_reviews"] == dash0["completed_reviews"] + 1
+        and dash1["scans"].get("reviewed", 0) == dash0["scans"].get("reviewed", 0) + 1,
+        f"HTTP {r.status_code}, reviews {dash0['completed_reviews']} -> {dash1['completed_reviews']}",
+    )
     fb = c.get(f"{BACKEND}/feedback", headers=H, params={"scan_id": scan_id}).json()
     kinds = {e["correction_type"] for e in fb["logs"]}
     check(

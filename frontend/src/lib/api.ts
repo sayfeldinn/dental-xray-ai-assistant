@@ -37,6 +37,7 @@ import type {
   TreatmentCreateInput,
   TreatmentDecisionInput,
   TreatmentListResponse,
+  TrainingSummary,
 } from "./types";
 
 const BASE_URL = (import.meta.env.VITE_API_URL ?? "http://localhost:8000").replace(/\/+$/, "");
@@ -182,4 +183,7 @@ export const api = {
   listFeedback: (scanId: string) => request<FeedbackListResponse>(`/feedback${query({ scan_id: scanId })}`),
   feedbackSummary: (scanId: string) => request<FeedbackSummary>(`/feedback/summary${query({ scan_id: scanId })}`),
   reportMissed: (input: MissedFindingReportInput) => request<FeedbackLog>("/feedback/missed-findings", json(input)),
+
+  // Training dashboard: the signed-in dentist's own patients only.
+  trainingSummary: () => request<TrainingSummary>("/training/summary"),
 };

@@ -18,12 +18,12 @@ import io
 import json
 import sys
 from collections import Counter
-from collections.abc import Callable, Iterable
+from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 from uuid import UUID
 
-from app.services.labels import CLASS_NAMES, dentex_ground_truth, split_of, yolo_lines
+from app.services.labels import CLASS_NAMES, dentex_ground_truth, select, split_of, yolo_lines
 
 DEFAULT_OUT = Path(__file__).resolve().parents[2] / "training-exports"
 PAGE = 500
@@ -31,31 +31,6 @@ PAGE = 500
 
 def pseudonym(value: Any) -> str:
     return hashlib.sha256(str(value).encode()).hexdigest()[:16]
-
-
-def select(rows: Iterable[dict]) -> tuple[list[dict], Counter]:
-    """The latest label set of every usable scan, and why the others were left out."""
-    latest: dict[str, dict] = {}
-    for row in rows:
-        known = latest.get(row["scan_id"])
-        if known is None or row["version"] > known["version"]:
-            latest[row["scan_id"]] = row
-    usable, skipped = [], Counter()
-    for row in latest.values():
-        scan = row["scans"]
-        if not scan["patients"]["training_consent"]:
-            skipped["no consent to training use"] += 1
-        elif scan["status"] != "reviewed":
-            skipped["changed since the review was completed"] += 1
-        elif row["modality"] != "panoramic":
-            skipped["not a panoramic"] += 1
-        elif row["unlocated_missed"]:
-            skipped["missed finding without a box"] += 1
-        elif not (row["storage_path"] and row["image_width"] and row["image_height"]):
-            skipped["no stored image or size"] += 1
-        else:
-            usable.append(row)
-    return sorted(usable, key=lambda r: r["scan_id"]), skipped
 
 
 def snapshot_id(rows: list[dict]) -> str:

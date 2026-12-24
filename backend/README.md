@@ -146,6 +146,9 @@ The API will be available at:
 - `GET /api/v1/feedback/summary?scan_id=` - Counts by stage and correction type
 - `POST /api/v1/feedback/missed-findings` - Report a missed lesion by tooth only (prefer `POST /findings`: a scan with an unlocated lesion is not exported for training)
 
+### Training data (`/api/v1/training`)
+- `GET /api/v1/training/summary` - The signed-in dentist's own patients: completed reviews, how many an export would use and why the rest are held back, lesions per train / val / locked-test split, AI agreement per disease, and progress towards a retrain (the *Training data* page)
+
 Finding reviews also write the ledger (false positive, misclassification, tooth renumbered, box adjusted). Behaviour: `docs/history/PHASE4_STATUS.md`.
 
 ### Training export

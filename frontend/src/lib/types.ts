@@ -452,3 +452,40 @@ export interface PrescriptionDecisionInput {
   /** Required to accept a prescription whose status is "contraindicated". */
   override_reason?: string;
 }
+
+// --- Training dashboard (GET /training/summary) ---------------------------------------------
+
+export interface SplitCounts {
+  scans: number;
+  /** Lesions per disease. */
+  labels: Record<string, number>;
+}
+
+/** The dentist's verdicts on the AI's findings of one disease; `added` = drawn because the AI missed them. */
+export interface DiseaseAgreement {
+  disease: string;
+  confirmed: number;
+  modified: number;
+  rejected: number;
+  added: number;
+}
+
+export interface TrainingSummary {
+  /** Scans by status (analyzed = awaiting review). */
+  scans: Record<string, number>;
+  completed_reviews: number;
+  /** Completed reviews an export would include. */
+  usable: number;
+  /** Reason -> number of completed reviews held back. */
+  excluded: Record<string, number>;
+  labels: Record<string, number>;
+  splits: Record<"train" | "val" | "test", SplitCounts>;
+  ai_agreement: DiseaseAgreement[];
+  readiness: {
+    train_scans: number;
+    train_scans_target: number;
+    test_lesions: number;
+    test_lesions_target: number;
+    ready: boolean;
+  };
+}

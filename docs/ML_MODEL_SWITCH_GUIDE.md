@@ -525,6 +525,8 @@ the rule.
 Every scan a dentist marks *review complete* (with patient consent) becomes
 training data. The loop, end to end:
 
+0. **Check progress**: the app's *Training data* page (`GET /api/v1/training/summary`)
+   counts what an export would write, using the same rules, and why reviews are held back.
 1. **Export** (backend machine, needs the service-role key):
    `cd backend && python -m scripts.export_training_set` shows what is ready;
    `--apply` writes `training-exports/<snapshot>/` with YOLO `train`/`val`/`test`,

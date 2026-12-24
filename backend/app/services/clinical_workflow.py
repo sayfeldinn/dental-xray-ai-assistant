@@ -35,6 +35,7 @@ from app.domain.prescription import (
 )
 from app.domain.recommendation import RecommendationRequest, RecommendationResponse, TreatmentPlan
 from app.domain.scan import ScanUpdate
+from app.domain.training import TrainingSummary
 from app.domain.treatment import (
     Treatment,
     TreatmentCreate,
@@ -51,7 +52,7 @@ from app.services.feedback import (
     treatment_feedback,
     withdrawn_finding_feedback,
 )
-from app.services.labels import build_label_set, count_unlocated
+from app.services.labels import build_label_set, count_unlocated, summarise
 from app.services.recommendation import RecommendationEngine
 
 logger = logging.getLogger(__name__)
@@ -506,6 +507,12 @@ class ClinicalWorkflowService:
             and (box[2] > scan.image_width + 1 or box[3] > scan.image_height + 1)
         ):
             raise RuleViolationError("The box reaches outside the image")
+
+    async def training_summary(self, dentist_id: UUID) -> TrainingSummary:
+        """How much of this dentist's reviewing is training data, and how far from a retrain."""
+        rows = await self._labels().rows_for_dentist(dentist_id)
+        statuses = await self.scans.statuses_for_dentist(dentist_id)
+        return TrainingSummary(**summarise(rows, statuses))
 
     def _labels(self):
         if self.label_sets is None:

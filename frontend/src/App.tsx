@@ -4,6 +4,7 @@ import { Logo } from "./components/brand/Logo";
 import { PatientsPage } from "./features/patients/PatientsPage";
 import { PatientPage } from "./features/patients/PatientPage";
 import { ScanPage } from "./features/scan-review/ScanPage";
+import { TrainingPage } from "./features/training/TrainingPage";
 import { lazy, Suspense } from "react";
 import { LoginPage } from "./features/auth/LoginPage";
 import { NewPasswordPage } from "./features/auth/NewPasswordPage";
@@ -37,6 +38,7 @@ export function App() {
           <Link to="/" aria-label="DentalAI home"><Logo /></Link>
           <nav className="text-sm">
             <NavLink to="/" end className={({ isActive }) => `rounded-full px-3 py-1.5 font-medium ${isActive ? "bg-brand-50 text-brand-700" : "text-ink/70 hover:text-ink"}`}>Patients</NavLink>
+            <NavLink to="/training" className={({ isActive }) => `rounded-full px-3 py-1.5 font-medium ${isActive ? "bg-brand-50 text-brand-700" : "text-ink/70 hover:text-ink"}`}>Training data</NavLink>
           </nav>
           <span className="ml-auto flex items-center gap-3 text-sm">
             <span className="hidden text-ink/70 sm:inline" title={session.user.email}>{name}</span>
@@ -51,6 +53,7 @@ export function App() {
           <Route path="/login" element={<Navigate to="/" replace />} />
           <Route path="/patients/:patientId" element={<PatientPage />} />
           <Route path="/scans/:scanId" element={<ScanPage />} />
+          <Route path="/training" element={<TrainingPage />} />
           <Route path="/patients/:patientId/cbct" element={<Suspense fallback={<Spinner label="Loading CBCT viewer…" />}><CbctStudyPage /></Suspense>} />
           <Route path="*" element={<Empty>Page not found.</Empty>} />
         </Routes>
