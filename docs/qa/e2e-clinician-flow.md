@@ -146,6 +146,8 @@ this number on demo day.
 Locked-50 benchmark through the same container's HTTP API: the label metrics match the
 local run (tooth 91.7%, disease 89.0%, joint 82.8%); mAP@0.5 is 54.9 vs 54.2 local, a
 <1 pp float/backend difference. Use 54.2 as the canonical `evaluate.py` number.
+(Both figures came from the AP defect fixed on 2026-12-20; the corrected local value is
+61.1.)
 
 ## Current status (2026-11-18)
 

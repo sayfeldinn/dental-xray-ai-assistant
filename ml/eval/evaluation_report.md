@@ -8,15 +8,19 @@ Official DENTEX **validation** split (50 panoramas / 182 lesions), which the mod
 
 ## 1. Detection quality (per disease class, IoU ≥ 0.5)
 
-| class | GT | pred | precision (95% CI) | recall (95% CI) | F1 | AP@0.5 |
-|---|---|---|---|---|---|---|
-| Impacted | 40 | 48 | 75.0% [61.2%, 85.1%] | 90.0% [76.9%, 96.0%] | 81.8% | 75.0% |
-| Caries | 101 | 163 | 28.2% [21.9%, 35.6%] | 45.5% [36.2%, 55.2%] | 34.8% | 28.2% |
-| Periapical Lesion | 9 | 7 | 42.9% [15.8%, 75.0%] | 33.3% [12.1%, 64.6%] | 37.5% | 42.9% |
-| Deep Caries | 32 | 34 | 52.9% [36.7%, 68.5%] | 56.2% [39.3%, 71.8%] | 54.5% | 52.9% |
-| **micro avg** | 182 | 252 | 40.9% [35.0%, 47.0%] | 56.6% [49.3%, 63.6%] | 47.5% | 49.8% |
+| class | GT | pred | precision (95% CI) | recall (95% CI) | F1 | AP@0.5 | AP@0.75 |
+|---|---|---|---|---|---|---|---|
+| Impacted | 40 | 48 | 75.0% [61.2%, 85.1%] | 90.0% [76.9%, 96.0%] | 81.8% | 78.1% | 48.3% |
+| Caries | 101 | 163 | 28.2% [21.9%, 35.6%] | 45.5% [36.2%, 55.2%] | 34.8% | 22.2% | 20.0% |
+| Periapical Lesion | 9 | 7 | 42.9% [15.8%, 75.0%] | 33.3% [12.1%, 64.6%] | 37.5% | 33.3% | 22.2% |
+| Deep Caries | 32 | 34 | 52.9% [36.7%, 68.5%] | 56.2% [39.3%, 71.8%] | 54.5% | 47.4% | 39.3% |
+| **micro avg** | 182 | 252 | 40.9% [35.0%, 47.0%] | 56.6% [49.3%, 63.6%] | 47.5% | 45.3% | 32.4% |
 
-**mAP@0.5 = 49.8% · mAP@0.5:0.95 = 33.6%**
+**mAP@0.5 = 45.3% · mAP@0.5:0.95 = 28.0% · mAP@0.75 = 32.4% · AR@0.5:0.95 = 38.3%**
+
+`AP@0.75` and `AR@0.5:0.95` are macro averages over the four disease classes; AR is the mean per-class recall across the ten IoU thresholds (COCO-style), computed on the detections the pipeline returns at conf ≥ 0.20.
+
+AP is all-point interpolated (VOC 2010+ / COCO): detections are matched in descending confidence and recall is divided by every ground-truth lesion. Reports made before 2026-12-20 used a defective AP that equalled the class precision.
 
 ## 2. Label accuracy on matched lesions (IoU ≥ 0.5, any label)
 

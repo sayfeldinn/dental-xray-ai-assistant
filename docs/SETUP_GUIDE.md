@@ -85,7 +85,7 @@ both bind `:8000`, so run one or the other.
 
 The weights must be in `ml/weights/` before building; run
 `./notebooks/fetch_release_weights.sh` first. Add `http://localhost:8080` to the
-Supabase Site URL / redirect URLs. Dentist feedback queued by the ML service is kept in the `ml-feedback` volume.
+Supabase Site URL / redirect URLs. Dentist corrections are stored in the database (`clinical_feedback_logs`, `scan_label_sets`), not in the ML service.
 
 ## 6. Checks
 
@@ -108,4 +108,3 @@ curl -i http://localhost:8000/api/v1/patients    # 401 without a token (expected
 | Upload returns 502 "AI analysis failed" | ML service not running on `ML_SERVICE_URL`; the scan is kept: start the service and use **Re-run AI analysis** |
 | X-ray image does not load | Signed URLs expire after `SIGNED_URL_TTL_SECONDS` (default 1 h); reload the page |
 | `Client.__init__() got an unexpected keyword argument 'proxy'` | Old venv: `pip install -r backend/requirements.txt` (pins `gotrue<2.9`) |
-| Testing writes to `ml/feedback/*.csv` | Expected while the ML service runs (Phase 4 forwarding); `git checkout` that file after test sessions |

@@ -111,13 +111,17 @@ The API will be available at:
 - `GET /api/v1/scans?patient_id=` - List a patient's scans (image URLs are signed, 1 h)
 - `GET /api/v1/scans/{id}` - Get scan details
 - `GET /api/v1/scans/{id}/findings` - Get findings for scan
-- `PUT /api/v1/scans/{id}` - Update scan
+- `PUT /api/v1/scans/{id}` - Update scan notes / status (not `reviewed`: see below)
+- `GET /api/v1/scans/{id}/review` - Is the review complete, and can the scan be used for training?
+- `POST /api/v1/scans/{id}/review/complete` - Freeze the review as a new label-set version (409 while findings are pending; any later change reopens it)
 - `DELETE /api/v1/scans/{id}` - Delete scan
 
 ### Findings (`/api/v1/findings`)
 - `GET /api/v1/findings` - List findings (by patient or scan)
 - `GET /api/v1/findings/{id}` - Get finding details
-- `POST /api/v1/findings/review` - Dentist review finding
+- `POST /api/v1/findings/review` - Dentist review finding: confirm, reject, or `modified` with `confirmed_disease` / `confirmed_box` / `confirmed_tooth_fdi`
+- `POST /api/v1/findings` - Add a lesion the AI missed, with the box the dentist drew (`source: dentist`)
+- `DELETE /api/v1/findings/{id}` - Remove a finding the dentist drew (AI findings are rejected, never deleted)
 - `GET /api/v1/findings/scan/{scan_id}/confirmed` - Get dentist-validated (confirmed + modified) findings
 - `PUT /api/v1/findings/{id}` - Update finding
 
@@ -140,9 +144,16 @@ The API will be available at:
 ### Feedback (`/api/v1/feedback`) — Phase 4
 - `GET /api/v1/feedback?scan_id=&stage=&correction_type=` - Corrections ledger, newest first
 - `GET /api/v1/feedback/summary?scan_id=` - Counts by stage and correction type
-- `POST /api/v1/feedback/missed-findings` - Report a lesion the AI missed (false negative)
+- `POST /api/v1/feedback/missed-findings` - Report a missed lesion by tooth only (prefer `POST /findings`: a scan with an unlocated lesion is not exported for training)
 
-`POST /api/v1/findings/review` now also writes the ledger (false positive / misclassification) and forwards it to the ML service. Behaviour: `docs/history/PHASE4_STATUS.md`.
+### Training data (`/api/v1/training`)
+- `GET /api/v1/training/summary` - The signed-in dentist's own patients: completed reviews, how many an export would use and why the rest are held back, lesions per train / val / locked-test split, AI agreement per disease, and progress towards a retrain (the *Training data* page)
+
+Finding reviews also write the ledger (false positive, misclassification, tooth renumbered, box adjusted). Behaviour: `docs/history/PHASE4_STATUS.md`.
+
+### Training export
+`python -m scripts.export_training_set` (dry run) / `--apply` writes a de-identified YOLO dataset of every completed, consented review to `training-exports/<snapshot>/`. Patients are split into train / val / test by a fixed rule; `test` is the locked test set, also written as `test_ground_truth.json` for `ml/eval/evaluate.py`. Retraining and promotion: `docs/ML_MODEL_SWITCH_GUIDE.md` → *Retraining with the dentists' labels*.
+How dentists should label: `docs/LABELLING_GUIDE.md`. Consent and data sharing (draft, needs a lawyer): `docs/TRAINING_DATA_CONSENT.md`.
 
 Full behaviour: `docs/history/PHASE3_STATUS.md`. Rules: `docs/CLINICAL_GUIDELINES.md` §4-5.
 

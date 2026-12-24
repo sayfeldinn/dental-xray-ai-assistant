@@ -106,8 +106,6 @@ uvicorn app:app --host 0.0.0.0 --port 8001 --reload
 | `GET` | `/` | health check (`models_loaded`) |
 | `POST` | `/predict` | multipart image -> detections + quadrant boxes + report |
 | `POST` | `/findings` | advisory findings: missing teeth, BDR, fillings, crowns, ... |
-| `POST` | `/feedback/finding` | dentist correction for a single finding |
-| `POST` | `/feedback/report` | accept / edit a generated report |
 
 `/predict` takes an optional `?confidence_threshold=0.20` query parameter
 (`0.0`–`1.0`). Detections are filtered after tooth association; the value is
@@ -261,8 +259,8 @@ Locked official DENTEX validation set (50 panoramas / 182 lesions), scored with
 
 | Metric | v1 | v2 | v3 |
 |---|---|---|---|
-| mAP@0.5 | 49.8% | 51.7% | **54.2%** |
-| mAP@0.5:0.95 | 33.6% | 37.5% | **38.2%** |
+| mAP@0.5 | 45.3% | 50.1% | **61.1%** |
+| mAP@0.5:0.95 | 28.0% | 32.4% | **38.7%** |
 | Precision | 40.9% | 43.0% | **44.6%** |
 | Recall | 56.6% | 64.3% | **74.2%** |
 | Disease accuracy | 83.6% | 87.7% | **89.0%** |
@@ -274,12 +272,18 @@ Both v2 and v3 are scored with class-agnostic tooth-box dedup at IoU 0.6
 (`tooth_nms_iou`). Without it, YOLO's per-class NMS keeps two class hypotheses
 for the same tooth and v2 scores 89.2% tooth / 78.5% joint.
 
-Per-class AP@0.5 (v3): Impacted 75.0%, Caries 35.3%, Periapical Lesion 55.6%,
-Deep Caries 51.1%. The 36× increase in periapical boxes moved that class
-37.5% -> 55.6% (+18.1 pp), which is the main win of v3. Deep Caries fell
-59.3% -> 51.1% because OralXrays labels deep lesions simply as caries, so the
-model now prefers the broader label; the lesion box is still found. Caries
-remains the weakest clinically important class.
+AP figures were re-scored on 2026-12-20. Until then the harness divided recall by
+the matched detections instead of all lesions, so "AP" was the class precision
+(v1/v2/v3 mAP@0.5 used to read 49.8 / 51.7 / 54.2). Precision, recall and the
+accuracies above were never affected.
+
+Per-class AP@0.5 (v3): Impacted 86.2%, Caries 46.9%, Periapical Lesion 55.6%,
+Deep Caries 55.9%. Against v2, Impacted (+13.5 pp) and Caries (+15.5 pp)
+improve significantly and Deep Caries rises 38.4% -> 55.9%; Periapical is flat
+(58.1% -> 55.6%, only 9 lesions). At the 0.20 operating point Deep Caries
+*precision* fell 59.3% -> 51.1% because OralXrays labels deep lesions simply as
+caries, so the model often prefers the broader label. Caries remains the weakest
+clinically important class.
 
 ### How much of this is noise?
 
@@ -293,9 +297,9 @@ resamples the 50 panoramas). Results in
 | tooth (end-to-end) | +17.0 pp | [+7.0, +28.3] | **significant** (McNemar p=0.0002) |
 | joint (end-to-end) | +14.8 pp | [+5.4, +24.7] | **significant** (p=0.0009) |
 | recall | +7.7 pp | [+0.0, +15.4] | borderline |
-| mAP@0.5 | +2.0 pp | [-11.4, +11.1] | **not significant** |
-| Caries AP@0.5 | +5.1 pp | [-2.0, +12.1] | suggestive, not significant |
-| Periapical AP@0.5 | -5.4 pp | [-60.0, +20.5] | indistinguishable from noise |
+| mAP@0.5 | +4.8 pp | [-3.9, +14.5] | **not significant** |
+| Caries AP@0.5 | +9.1 pp | [+1.0, +16.9] | significant |
+| Periapical AP@0.5 | +24.7 pp | [+0.0, +64.6] | large but underpowered (n=9) |
 
 #### v2 vs v3
 
@@ -306,15 +310,15 @@ resamples the 50 panoramas). Results in
 | recall | +9.9 pp | [+4.5, +15.8] | **significant** (McNemar p=0.003) |
 | tooth (end-to-end) | +7.7 pp | [+2.7, +13.0] | **significant** (p=0.009) |
 | joint (end-to-end) | +8.8 pp | [+2.8, +14.9] | **significant** (p=0.007) |
-| mAP@0.5 | +2.5 pp | [-6.9, +12.4] | not significant |
-| Caries AP@0.5 | +2.0 pp | [-3.3, +7.3] | not significant |
-| Periapical AP@0.5 | +18.1 pp | [-15.7, +51.9] | large but underpowered (n=9) |
-| Deep Caries AP@0.5 | -8.1 pp | [-23.8, +7.5] | not significant |
+| mAP@0.5 | +11.0 pp | [+3.2, +19.2] | **significant** |
+| Impacted AP@0.5 | +13.5 pp | [+3.5, +24.9] | **significant** |
+| Caries AP@0.5 | +15.5 pp | [+7.6, +23.1] | **significant** |
+| Periapical AP@0.5 | -2.5 pp | [-23.8, +15.6] | underpowered (n=9) |
+| Deep Caries AP@0.5 | +17.5 pp | [-1.3, +34.8] | suggestive, not significant |
 
 The defensible claim for v2 was: **v2 identifies teeth substantially better and
-is not worse at lesion detection.** v3 adds a significant recall gain on top
-(+9.9 pp, McNemar p=0.003) and finds more of the lesions that matter, at the
-cost of a non-significant Deep Caries regression. Conditioned on detected
+is not worse at lesion detection.** v3 adds significant gains on top: mAP@0.5
++11.0 pp, Caries AP +15.5 pp and recall +9.9 pp (McNemar p=0.003). Conditioned on detected
 lesions, tooth accuracy is essentially tied (91.7% vs 91.5%); v3's end-to-end
 tooth gain (+7.7 pp) comes from detecting more lesions, not from better tooth
 assignment. The end-to-end rates over all 182 ground-truth lesions are
@@ -334,22 +338,23 @@ The locked 50 did not:
 
 | Metric | v3 | v4 | Δ |
 |---|---|---|---|
-| mAP@0.5 | 54.2% | 55.1% | +0.9 |
-| mAP@0.5:0.95 | 38.2% | 41.6% | +3.4 |
+| mAP@0.5 | 61.1% | 60.7% | -0.5 |
+| mAP@0.5:0.95 | 38.7% | 42.3% | +3.6 |
 | Precision | 44.6% | 45.0% | +0.4 |
 | Recall | 74.2% | 71.4% | -2.8 |
 | Disease accuracy | 89.0% | 86.4% | -2.6 |
 | Tooth accuracy | 91.7% | 91.4% | -0.3 |
 | Joint accuracy | 82.8% | 78.6% | -4.2 |
-| Caries AP@0.5 | 35.3% | 34.2% | -1.1 |
-| Periapical AP@0.5 | 55.6% | 50.0% | -5.6 |
-| Deep Caries AP@0.5 | 51.1% | 63.6% | +12.5 |
+| Caries AP@0.5 | 46.9% | 40.6% | -6.3 |
+| Periapical AP@0.5 | 55.6% | 61.6% | +6.1 |
+| Deep Caries AP@0.5 | 55.9% | 58.2% | +2.3 |
 
-Paired bootstrap: joint -5.5 pp [-11.3, +0.6], P(v4 > v3) = 0.029; Caries
--1.1 pp [-5.9, +3.2], not significant; per-lesion McNemar joint p = 0.076.
-v4 improved localisation (mAP@0.5:0.95) and Deep Caries, but became more
-conservative (recall -2.8 pp), which costs clinically meaningful joint
-accuracy. It fails the promotion rule on Caries, tooth and joint, so v3 stays.
+(AP re-scored 2026-12-20; see "Performance".) Paired bootstrap: joint -5.5 pp
+[-11.3, +0.6], P(v4 > v3) = 0.029; Caries AP -6.3 pp [-14.4, +1.7],
+P(v4 > v3) = 0.058; per-lesion McNemar joint p = 0.076. v4 improved localisation
+(mAP@0.5:0.95) but became more conservative (recall -2.8 pp), which costs
+clinically meaningful joint accuracy. It fails the promotion rule (lower
+mAP@0.5, Caries AP down more than 3 points), so v3 stays.
 
 The weights are kept out of `production/`; the run is reproducible with
 `notebooks/10_train_pathology_v4.ipynb` and `11_evaluate_v4.ipynb`. This is a
@@ -376,6 +381,13 @@ caries/deep caries; negatives are healthy teeth plus Romanian restoration teeth
 It is used as a **gate**: Caries / Deep Caries detections whose crop score is
 below a threshold are dropped. The threshold (0.9) was chosen on the held-out
 107-image DENTEX split, never on the locked 50.
+
+> **Re-score needed.** The AP rows of this table (and the paired AP result below)
+> were computed with the defective AP, which returned class precision: note that
+> "Caries AP" equals "Caries precision". The threshold was also picked by
+> maximising that figure on the held-out split. Precision, recall and accuracy
+> rows are valid. Re-run `ml/research/rerank_caries.py` with the corrected harness
+> before drawing conclusions about AP.
 
 | Metric | v3 | gate 0.7 | gate 0.9 |
 |---|---|---|---|
@@ -501,5 +513,82 @@ See `notebooks/README.md`. Short version:
 4. `07_evaluate_v3.ipynb` scores a candidate on the locked 50, writes
    `evaluation_report_v3.md`, and runs the paired significance test.
 
-Promotion rule: a new model ships only if it beats the incumbent on mAP@0.5,
-Caries AP@0.5, tooth accuracy and joint accuracy on the locked set.
+Promotion rule (2026-12-20, `pipeline_config.json` → `evaluation.promotion`): a
+candidate ships only if, on **every** locked test set — the DENTEX locked-50 and
+the clinic's own locked split from `backend/scripts/export_training_set.py` —
+mAP@0.5 is not lower than the incumbent's and no class loses more than 3 AP@0.5
+points; then a dentist reviews it and signs off. `ml/eval/promote.py` applies
+the rule.
+
+### Retraining with the dentists' labels
+
+Every scan a dentist marks *review complete* (with patient consent) becomes
+training data. The loop, end to end:
+
+0. **Check progress**: the app's *Training data* page (`GET /api/v1/training/summary`)
+   counts what an export would write, using the same rules, and why reviews are held back.
+1. **Export** (backend machine, needs the service-role key):
+   `cd backend && python -m scripts.export_training_set` shows what is ready;
+   `--apply` writes `training-exports/<snapshot>/` with YOLO `train`/`val`/`test`,
+   `test_ground_truth.json` (the clinic's locked test set in DENTEX format) and
+   `manifest.json`. Look through the images for burned-in names first.
+2. **Upload** the newest snapshot as a private Kaggle dataset:
+   `python notebooks/upload_clinic_export.py training-exports/<snapshot>`.
+   It bundles `ml/training/clinic_mix.py`. Check the data-sharing agreement
+   names Kaggle first (`docs/TRAINING_DATA_CONSENT.md`).
+3. **Train**, either way:
+   - **Full retrain on Kaggle** (free GPU): `python notebooks/push_kaggle.py --only retrain`
+     runs `15_retrain_with_clinic_labels.ipynb`: the v3 recipe plus the clinic's
+     train images (oversampled) and val images. The clinic test split is never
+     staged. Any Kaggle account works: create one, phone-verify it (Settings →
+     Phone verification; needed for GPU and internet), put the API token in
+     `~/.kaggle/kaggle.json`, `pip install kaggle`, and prefix steps 2-4 with
+     `KAGGLE_USER=<your username>`. Without the private wheels dataset the notebook
+     installs ultralytics from PyPI. Colab or a rented GPU can run the same notebook.
+   - **Fine-tune on a laptop** (Apple Silicon or CPU), no Kaggle needed:
+
+     ```bash
+     uv venv ml/.venv-train --python 3.12
+     uv pip install --python ml/.venv-train/bin/python -r ml/training/requirements-mac.txt
+     ml/.venv-train/bin/python ml/training/fetch_dentex_replay.py --count 300   # once, ~200 MB
+     ml/.venv-train/bin/python ml/training/finetune_local.py --smoke            # can this machine train?
+     ml/.venv-train/bin/python ml/training/finetune_local.py --export training-exports/<snapshot> --name clinic-1
+     ```
+
+     It starts from the production disease model and trains on the clinic scans
+     plus DENTEX "replay" images, so it does not forget the public data. It writes
+     `ml/training/runs/<name>/candidate/` (production weights + the new disease
+     model), which replaces step 4's download. Cheaper than a full retrain, and
+     judged by exactly the same promotion rule.
+4. **Fetch** (Kaggle only): `./notebooks/fetch_retrain.sh` downloads the run and builds a
+   candidate weights folder (production weights + the new `disease_best.pt`).
+   `ml/weights/` is not touched.
+5. **Score** incumbent and candidate on both locked sets (one `--out-dir` each):
+
+   ```bash
+   C=/tmp/opencode/kaggle_out_retrain/candidate
+   E=training-exports/<snapshot>
+   python ml/eval/evaluate.py --local --images-dir <dentex>/xrays --gt validation_triple.json --out-dir runs/v3/locked50
+   DENTEX_MODEL_DIR=$C python ml/eval/evaluate.py --local --images-dir <dentex>/xrays --gt validation_triple.json --out-dir runs/cand/locked50
+   python ml/eval/evaluate.py --local --images-dir $E/images/test --gt $E/test_ground_truth.json --out-dir runs/v3/clinic
+   DENTEX_MODEL_DIR=$C python ml/eval/evaluate.py --local --images-dir $E/images/test --gt $E/test_ground_truth.json --out-dir runs/cand/clinic
+   ```
+
+6. **Decide**:
+
+   ```bash
+   python ml/eval/promote.py --incumbent v3 --candidate v5 \
+     --set dentex_locked50 runs/v3/locked50/evaluation_results.json runs/cand/locked50/evaluation_results.json \
+     --set clinic_locked runs/v3/clinic/evaluation_results.json runs/cand/clinic/evaluation_results.json \
+     --record ml/eval/promotion_v5.json
+   ```
+
+   Until the clinic has a test set, the clinic set can only be left out with
+   `--skip clinic_locked --reason "..."`, which is written into the record. A test
+   set with under 50 lesions is flagged as noisy.
+7. **Sign off**: a dentist reviews the candidate's predictions on the clinic test
+   images, then `python ml/eval/promote.py --sign-off ml/eval/promotion_v5.json
+   --dentist "Dr ..."`.
+8. **Ship**: publish the weights as a new GitHub Release (as `weights-v3` was),
+   update `pipeline_version` and `weights.sha256`, and commit the record and the
+   evaluation reports with it.

@@ -11,6 +11,7 @@ from uuid import UUID, uuid4
 from app.core.config import settings
 from app.core.supabase_client import supabase_admin
 from app.domain.scan import Scan, ScanCreate, ScanUpdate
+from app.services.supabase_client.paging import fetch_all
 
 logger = logging.getLogger(__name__)
 
@@ -256,6 +257,16 @@ class ScanService:
         )
 
         return len(response.data) > 0 if response.data else False
+
+    async def statuses_for_dentist(self, dentist_id: UUID) -> list[str]:
+        """The status of every scan of the dentist's patients."""
+        rows = fetch_all(
+            lambda: self.client.table(self.table)
+            .select("id, status, patients!inner(dentist_id)")
+            .eq("patients.dentist_id", str(dentist_id))
+            .order("id")
+        )
+        return [row["status"] for row in rows]
 
 
 # Global service instance

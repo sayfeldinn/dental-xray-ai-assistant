@@ -47,7 +47,10 @@ export function PatientPage() {
             <Pagination page={scans.data.page} pageSize={scans.data.page_size} total={scans.data.total} onPage={setScanPage} label="scans" />
           )}
         </Card>
-        <UploadCard patientId={p.id} />
+        <div className="space-y-4">
+          <UploadCard patientId={p.id} />
+          <CbctCard patientId={p.id} />
+        </div>
       </div>
     </div>
   );
@@ -68,6 +71,7 @@ function ProfileCard({ p }: { p: Patient }) {
         <div><dt className="mb-1 text-xs font-medium uppercase text-slate-500">Medications</dt><dd className="flex flex-wrap gap-1">{chips(p.current_medications, "violet", "None recorded")}</dd></div>
         <div><dt className="mb-1 text-xs font-medium uppercase text-slate-500">Conditions</dt><dd className="flex flex-wrap gap-1">{chips(p.medical_conditions, "amber", "None recorded")}</dd></div>
       </dl>
+      <p className="mt-3 text-xs text-slate-500">{p.training_consent ? "Consented to training use of de-identified radiographs." : "No training consent: this patient's radiographs are never exported for training."}</p>
     </Card>
   );
 }
@@ -139,6 +143,23 @@ function UploadCard({ patientId }: { patientId: string }) {
         )}
         <ErrorNote error={upload.error} />
       </form>
+    </Card>
+  );
+}
+
+/** CBCT concept preview: opens a public sample study; upload is not built yet. */
+function CbctCard({ patientId }: { patientId: string }) {
+  return (
+    <Card className="p-4">
+      <div className="flex items-center gap-2">
+        <h2 className="font-semibold">CBCT studies</h2>
+        <Badge tone="amber">Preview</Badge>
+      </div>
+      <p className="mt-1 text-sm text-slate-600">3D cone-beam CT with guided reading: linked views, nerve canal, findings explained in plain language.</p>
+      <Link to={`/patients/${patientId}/cbct`} className="mt-3 inline-flex rounded-full bg-brand-600 px-4 py-1.5 text-sm font-semibold text-white hover:bg-brand-700">
+        Open sample CBCT study
+      </Link>
+      <p className="mt-2 text-xs text-slate-500">Uses a public sample scan with simulated findings. Uploading your own CBCT (DICOM) is coming next.</p>
     </Card>
   );
 }

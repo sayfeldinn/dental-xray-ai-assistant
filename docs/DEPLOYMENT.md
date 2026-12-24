@@ -43,7 +43,7 @@ allowance: a few cents a month.
 
 ## Notes
 
-- The ML service's feedback CSV lives on the container's in-memory disk and is lost when
-  the instance stops; the authoritative record is the `clinical_feedback_logs` table.
+- The ML service keeps no state. Dentist corrections live in the `clinical_feedback_logs` and
+  `scan_label_sets` tables.
 - The Cloudflare account also hosts an unrelated Worker; these scripts only touch the
   `dentalai` Pages project.

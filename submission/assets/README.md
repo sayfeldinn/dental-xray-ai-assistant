@@ -26,11 +26,16 @@ The binary deck/summary are still the v2 versions. Use this list with
 
 | File | Content |
 | --- | --- |
-| `locked50_per_class.png` | AP@0.5 bars: Impacted 75.0, Caries 35.3, Periapical 55.6, Deep Caries 51.1 |
-| `v2_v3_delta.png` | Recall +9.9, tooth +7.7, joint +8.8; mAP +2.5 (ns) |
-| `external_validation.png` | Locked-50 vs Romanian: mAP 54.2 vs 43.3; Caries AP 35.3 vs 17.7 |
+| `locked50_per_class.png` | AP@0.5 bars: Impacted 86.2, Caries 46.9, Periapical 55.6, Deep Caries 55.9 |
+| `v2_v3_delta.png` | mAP@0.5 +11.0 (significant, CI +3.2 to +19.2); recall +9.9, tooth +7.7, joint +8.8 |
+| `external_validation.png` | Locked-50 vs Romanian: mAP 61.1 vs 43.3; Caries AP 46.9 vs 17.7 (different evaluators; label the comparison approximate) |
 | `safety_branches.png` | Three branches + gate icons |
 | `screen_v3_*.png` | Current UI screenshots (see shot list below) |
+
+**Correction (2026-12-20):** the chart specs above use the AP values re-scored after the
+evaluator AP fix. Earlier specs used the defective AP (bars 75.0 / 35.3 / 55.6 / 51.1;
+mAP 54.2 vs 43.3; "mAP +2.5 ns"). Any PNG already made from those numbers must be
+regenerated — do not edit the image by hand.
 
 ## Screenshot shot list
 

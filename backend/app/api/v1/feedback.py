@@ -60,8 +60,9 @@ async def report_missed_finding(
     access: AccessService = Depends(get_access),
 ):
     """
-    Report a lesion the AI did not flag (false negative). Logged to the ledger and forwarded to the
-    ML service's retraining queue. It does not create a finding: add a treatment for it with `POST /treatments`.
+    Report a lesion the AI did not flag, by tooth only. Logged to the ledger; it does not create a
+    finding. Prefer `POST /findings`, which locates the lesion: a scan with an unlocated missed
+    lesion is held back from training.
     """
     await access.scan(report.scan_id, dentist)
     report.dentist_id = dentist.id

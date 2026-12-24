@@ -11,6 +11,7 @@
 
 import type {
   ClinicalContext,
+  DentistFindingInput,
   FeedbackListResponse,
   FeedbackLog,
   FeedbackSummary,
@@ -27,6 +28,7 @@ import type {
   PrescriptionCreateInput,
   PrescriptionDecisionInput,
   RecommendationResponse,
+  ReviewState,
   SafetyCheckResult,
   Scan,
   ScanAnalysisResponse,
@@ -35,6 +37,7 @@ import type {
   TreatmentCreateInput,
   TreatmentDecisionInput,
   TreatmentListResponse,
+  TrainingSummary,
 } from "./types";
 
 const BASE_URL = (import.meta.env.VITE_API_URL ?? "http://localhost:8000").replace(/\/+$/, "");
@@ -155,6 +158,12 @@ export const api = {
   /* findings */
   listFindings: (scanId: string) => request<FindingListResponse>(`/scans/${scanId}/findings`),
   reviewFinding: (input: FindingReviewInput) => request<Finding>("/findings/review", json(input)),
+  addFinding: (input: DentistFindingInput) => request<Finding>("/findings", json(input)),
+  removeFinding: (findingId: string) => request<void>(`/findings/${findingId}`, { method: "DELETE" }),
+
+  /* completed reviews become training labels */
+  reviewState: (scanId: string) => request<ReviewState>(`/scans/${scanId}/review`),
+  completeReview: (scanId: string) => request<ReviewState>(`/scans/${scanId}/review/complete`, json({})),
 
   /* recommendations + decisions */
   generate: (scanId: string, clinicalContext: ClinicalContext) =>
@@ -174,4 +183,7 @@ export const api = {
   listFeedback: (scanId: string) => request<FeedbackListResponse>(`/feedback${query({ scan_id: scanId })}`),
   feedbackSummary: (scanId: string) => request<FeedbackSummary>(`/feedback/summary${query({ scan_id: scanId })}`),
   reportMissed: (input: MissedFindingReportInput) => request<FeedbackLog>("/feedback/missed-findings", json(input)),
+
+  // Training dashboard: the signed-in dentist's own patients only.
+  trainingSummary: () => request<TrainingSummary>("/training/summary"),
 };

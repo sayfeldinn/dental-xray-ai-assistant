@@ -30,7 +30,7 @@ HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 
 from evaluate import DISEASE_NAMES, IOU_MATCH, load_ground_truth  # noqa: E402
-from metrics import average_precision, greedy_match  # noqa: E402
+from metrics import average_precision, greedy_match, score_match  # noqa: E402
 
 DEFAULT_GT = Path(
     "/home/sayfeldin/Projects/dental-model-research" "/data/downloads/validation_triple.json"
@@ -50,18 +50,20 @@ def per_image_stats(gt, cache):
         gt_boxes = [g["bbox"] for g in gts]
         pred_boxes = [p["box"] for p in preds]
 
-        cls_flags = {}
+        cls_flags, cls_n_gt = {}, {}
         # detection TP must be class-aware to match the harness's micro recall
         det_ok = [False] * len(gts)
         for cid, cname in enumerate(DISEASE_NAMES):
             g_idx = [i for i, g in enumerate(gts) if g["disease_id"] == cid]
             p_idx = [i for i, p in enumerate(preds) if p["disease_id"] == cid]
-            matches = greedy_match(
-                [gt_boxes[i] for i in g_idx], [pred_boxes[i] for i in p_idx], IOU_MATCH
-            )
-            matched = {pi for _, pi in matches}
-            for gi_local, _ in matches:
+            cls_gt = [gt_boxes[i] for i in g_idx]
+            cls_pred = [pred_boxes[i] for i in p_idx]
+            for gi_local, _ in greedy_match(cls_gt, cls_pred, IOU_MATCH):
                 det_ok[g_idx[gi_local]] = True
+            # AP flags use score-ordered matching, like the harness
+            scores = [preds[i]["disease_confidence"] for i in p_idx]
+            matches = score_match(cls_gt, cls_pred, scores, IOU_MATCH)
+            matched = {pi for _, pi in matches}
             flags = [(preds[p_idx[pi]]["disease_confidence"], True) for _, pi in matches]
             flags += [
                 (preds[p_idx[pi]]["disease_confidence"], False)
@@ -69,6 +71,7 @@ def per_image_stats(gt, cache):
                 if pi not in matched
             ]
             cls_flags[cname] = flags
+            cls_n_gt[cname] = len(g_idx)
 
         # tooth/joint use any-label matches, like the harness's label accuracy
         matches = greedy_match(gt_boxes, pred_boxes, IOU_MATCH)
@@ -81,6 +84,7 @@ def per_image_stats(gt, cache):
 
         stats[name] = {
             "cls_flags": cls_flags,
+            "cls_n_gt": cls_n_gt,
             "n_gt": len(gts),
             "det_ok": det_ok,
             "tooth_ok": tooth_ok,
@@ -97,6 +101,7 @@ def aggregate(stats, subset):
     conditions on detected lesions; both are reported.
     """
     flags = {c: [] for c in DISEASE_NAMES}
+    n_gt = dict.fromkeys(DISEASE_NAMES, 0)
     tp = fn = 0
     tooth = [0, 0]
     joint = [0, 0]
@@ -104,6 +109,7 @@ def aggregate(stats, subset):
         st = stats[name]
         for c in DISEASE_NAMES:
             flags[c].extend(st["cls_flags"][c])
+            n_gt[c] += st["cls_n_gt"][c]
         tp += sum(st["det_ok"])
         fn += st["n_gt"] - sum(st["det_ok"])
         tooth[0] += sum(st["tooth_ok"])
@@ -111,7 +117,9 @@ def aggregate(stats, subset):
         joint[0] += sum(st["joint_ok"])
         joint[1] += st["n_gt"]
 
-    aps = [a for a in (average_precision(flags[c]) for c in DISEASE_NAMES) if a is not None]
+    aps = [
+        a for a in (average_precision(flags[c], n_gt[c]) for c in DISEASE_NAMES) if a is not None
+    ]
     return {
         "mAP50": sum(aps) / len(aps) if aps else None,
         "recall": tp / (tp + fn) if (tp + fn) else None,
@@ -156,7 +164,8 @@ def per_class_bootstrap(f1, f2, names, n_boot=2000, seed=42):
     rng = random.Random(seed)
 
     def ap(stats, subset, c):
-        return average_precision([x for n in subset for x in stats[n][c]])
+        flags = [x for n in subset for x in stats[n]["cls_flags"][c]]
+        return average_precision(flags, sum(stats[n]["cls_n_gt"][c] for n in subset))
 
     out = {}
     for c in DISEASE_NAMES:
@@ -196,12 +205,7 @@ def main():
 
     a1, a2 = aggregate(s1, names), aggregate(s2, names)
     boot = bootstrap(s1, s2, names, args.boot)
-    per_class = per_class_bootstrap(
-        {n: s1[n]["cls_flags"] for n in names},
-        {n: s2[n]["cls_flags"] for n in names},
-        names,
-        args.boot,
-    )
+    per_class = per_class_bootstrap(s1, s2, names, args.boot)
 
     labels = {
         "mAP50": "mAP@0.5",

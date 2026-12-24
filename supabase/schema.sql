@@ -45,6 +45,7 @@ CREATE TABLE IF NOT EXISTS patients (
     current_medications TEXT[] DEFAULT '{}',      -- e.g. ARRAY['warfarin', 'chronic_alcohol']
     medical_conditions TEXT[] DEFAULT '{}',       -- e.g. ARRAY['cardiac_risk_endocarditis', 'renal_impairment', 'hepatic_impairment', 'gi_ulcer', 'asthma']
     notes TEXT,
+    training_consent BOOLEAN NOT NULL DEFAULT FALSE, -- patient agreed to de-identified scans training the model
 
     created_at TIMESTAMPTZ DEFAULT NOW(),
     updated_at TIMESTAMPTZ DEFAULT NOW()
@@ -89,20 +90,25 @@ CREATE TABLE IF NOT EXISTS findings (
     disease VARCHAR(50) NOT NULL,    -- 'Caries', 'Deep Caries', 'Periapical Lesion', 'Impacted'
     
     -- Model Confidence Scores
-    disease_confidence REAL NOT NULL CHECK (disease_confidence >= 0 AND disease_confidence <= 1),
+    disease_confidence REAL CHECK (disease_confidence >= 0 AND disease_confidence <= 1), -- NULL only when source = 'dentist'
     tooth_confidence REAL CHECK (tooth_confidence >= 0 AND tooth_confidence <= 1),
     association_confidence REAL CHECK (association_confidence >= 0 AND association_confidence <= 1),
     box JSONB NOT NULL,              -- [x1, y1, x2, y2]
+    source VARCHAR(10) NOT NULL DEFAULT 'ai'
+        CONSTRAINT findings_source_check CHECK (source IN ('ai', 'dentist')),
     
     -- Step 3: Dentist Review & Validation
     review_status VARCHAR(20) DEFAULT 'pending' CHECK (review_status IN ('pending', 'confirmed', 'rejected', 'modified')),
     confirmed_disease VARCHAR(50),   -- Populated if dentist overrides pathology class
+    confirmed_box JSONB,             -- Populated if dentist moves or resizes the box
+    confirmed_tooth_fdi VARCHAR(10), -- Populated if dentist corrects the tooth number
     dentist_notes TEXT,
     reviewed_at TIMESTAMPTZ,
     reviewed_by UUID REFERENCES auth.users(id) ON DELETE SET NULL,
 
     created_at TIMESTAMPTZ DEFAULT NOW(),
-    updated_at TIMESTAMPTZ DEFAULT NOW()
+    updated_at TIMESTAMPTZ DEFAULT NOW(),
+    CONSTRAINT findings_ai_confidence_check CHECK (source = 'dentist' OR disease_confidence IS NOT NULL)
 );
 
 -- Table: treatments
@@ -181,11 +187,30 @@ CREATE TABLE IF NOT EXISTS clinical_feedback_logs (
     ai_original_data JSONB NOT NULL,
     dentist_corrected_data JSONB NOT NULL,
     correction_type VARCHAR(50) NOT NULL CHECK (
-        correction_type IN ('false_positive', 'false_negative', 'misclassification', 'drug_override', 'dosage_adjusted', 'custom_note')
+        correction_type IN ('false_positive', 'false_negative', 'misclassification', 'box_adjusted', 'tooth_renumbered', 'drug_override', 'dosage_adjusted', 'custom_note')
     ),
     notes TEXT,
 
     created_at TIMESTAMPTZ DEFAULT NOW()
+);
+
+-- Table: scan_label_sets
+-- One immutable, versioned snapshot per completed review: the training data for the next model.
+CREATE TABLE IF NOT EXISTS scan_label_sets (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    scan_id UUID NOT NULL REFERENCES scans(id) ON DELETE CASCADE,
+    version INT NOT NULL CHECK (version >= 1),
+    reviewer_id UUID REFERENCES auth.users(id) ON DELETE SET NULL,
+    modality VARCHAR(20) NOT NULL DEFAULT 'panoramic',
+    storage_path TEXT,
+    image_width INT,
+    image_height INT,
+    model JSONB NOT NULL DEFAULT '{}'::jsonb,          -- weights / pipeline that made the prediction
+    ai_prediction JSONB NOT NULL DEFAULT '[]'::jsonb,  -- what the AI proposed
+    labels JSONB NOT NULL DEFAULT '[]'::jsonb,         -- what the dentist says is there
+    unlocated_missed INT NOT NULL DEFAULT 0,           -- missed lesions reported without a box
+    created_at TIMESTAMPTZ DEFAULT NOW(),
+    UNIQUE (scan_id, version)
 );
 
 -- ------------------------------------------------------------------------------
@@ -237,6 +262,7 @@ ALTER TABLE findings ENABLE ROW LEVEL SECURITY;
 ALTER TABLE treatments ENABLE ROW LEVEL SECURITY;
 ALTER TABLE prescriptions ENABLE ROW LEVEL SECURITY;
 ALTER TABLE clinical_feedback_logs ENABLE ROW LEVEL SECURITY;
+ALTER TABLE scan_label_sets ENABLE ROW LEVEL SECURITY;
 
 -- No policies for the anon/authenticated roles: with RLS on, client roles are denied by default.
 -- Only the backend (service-role key, which bypasses RLS) touches these tables, and it scopes

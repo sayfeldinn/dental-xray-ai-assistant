@@ -14,8 +14,6 @@ from app.domain.finding import Finding
 from app.domain.prescription import Prescription
 from app.domain.treatment import Treatment
 
-NO_DETECTION = "None"  # original_disease sent to the ML service for a lesion the model missed
-
 
 def finding_feedback(
     before: Finding,
@@ -23,15 +21,40 @@ def finding_feedback(
     confirmed_disease: str | None,
     notes: str | None,
     dentist_id: UUID | None,
+    confirmed_box: list[float] | None = None,
+    confirmed_tooth_fdi: str | None = None,
 ) -> FeedbackLogCreate | None:
-    """Step 3: rejecting a detection is a false positive; relabelling it is a misclassification."""
+    """
+    Step 3: rejecting a detection is a false positive; correcting it is logged once, with every
+    corrected value, under its most serious error (wrong disease, then wrong tooth, then wrong box).
+    Editing a finding the dentist drew is not a correction of the AI.
+    """
+    if before.source == "dentist":
+        return None
+    disease = confirmed_disease or before.disease
+    tooth = confirmed_tooth_fdi or before.tooth_fdi
+    box = confirmed_box or before.box
+    corrected = {
+        "tooth_fdi": tooth,
+        "disease": disease,
+        "box": box,
+        "review_status": review_status,
+    }
     if review_status == "rejected":
-        correction, corrected = "false_positive", {"disease": None, "review_status": "rejected"}
-    elif review_status == "modified" and confirmed_disease and confirmed_disease != before.disease:
-        correction, corrected = "misclassification", {
-            "disease": confirmed_disease,
-            "review_status": "modified",
+        correction = "false_positive"
+        corrected = {
+            "tooth_fdi": before.tooth_fdi,
+            "disease": None,
+            "review_status": "rejected",
         }
+    elif review_status != "modified":
+        return None
+    elif disease != before.disease:
+        correction = "misclassification"
+    elif tooth != before.tooth_fdi:
+        correction = "tooth_renumbered"
+    elif list(box) != list(before.box):
+        correction = "box_adjusted"
     else:
         return None
     return FeedbackLogCreate(
@@ -45,7 +68,7 @@ def finding_feedback(
             "disease_confidence": before.disease_confidence,
             "box": before.box,
         },
-        dentist_corrected_data={"tooth_fdi": before.tooth_fdi, **corrected},
+        dentist_corrected_data=corrected,
         notes=notes,
         dentist_id=dentist_id,
     )
@@ -58,7 +81,11 @@ def missed_finding_feedback(report: MissedFindingReport) -> FeedbackLogCreate:
         stage="finding_detection",
         correction_type="false_negative",
         ai_original_data={"tooth_fdi": report.tooth_fdi, "disease": None, "detected": False},
-        dentist_corrected_data={"tooth_fdi": report.tooth_fdi, "disease": report.disease},
+        dentist_corrected_data={
+            "tooth_fdi": report.tooth_fdi,
+            "disease": report.disease,
+            "box": report.box,
+        },
         notes=report.notes,
         dentist_id=report.dentist_id,
     )
@@ -120,24 +147,21 @@ def prescription_feedback(
     )
 
 
-def ml_finding_feedback(log: FeedbackLogCreate) -> dict[str, Any] | None:
-    """
-    Arguments for DentexClient.submit_feedback, or None when the row is not a detection correction.
-    The ML service's CSV queue is keyed by image_id, which the backend sends as the scan id.
-    """
-    if log.stage != "finding_detection":
-        return None
-    fdi = log.ai_original_data["tooth_fdi"]
-    corrected = log.dentist_corrected_data.get("disease")
-    return {
-        "image_id": str(log.scan_id),
-        "quadrant": int(fdi[0]),
-        "tooth": int(fdi[1]),
-        "original_disease": log.ai_original_data.get("disease") or NO_DETECTION,
-        "is_correct": False,
-        "corrected_disease": corrected,
-        "notes": log.notes,
-    }
+def withdrawn_finding_feedback(finding: Finding, dentist_id: UUID | None) -> FeedbackLogCreate:
+    """The dentist removed a finding they had drawn. The ledger is append-only, so say so in a row."""
+    return FeedbackLogCreate(
+        scan_id=finding.scan_id,
+        stage="finding_detection",
+        correction_type="custom_note",
+        ai_original_data={"tooth_fdi": finding.effective_tooth_fdi, "disease": None},
+        dentist_corrected_data={
+            "tooth_fdi": finding.effective_tooth_fdi,
+            "disease": None,
+            "withdrawn_finding_id": str(finding.id),
+        },
+        notes=f"Dentist removed their own finding ({finding.effective_disease})",
+        dentist_id=dentist_id,
+    )
 
 
 def _treatment_snapshot(t: Treatment) -> dict[str, Any]:
