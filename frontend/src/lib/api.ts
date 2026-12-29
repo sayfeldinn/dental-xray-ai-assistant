@@ -37,6 +37,7 @@ import type {
   TreatmentCreateInput,
   TreatmentDecisionInput,
   TreatmentListResponse,
+  TermsStatus,
   TrainingSummary,
 } from "./types";
 
@@ -184,6 +185,10 @@ export const api = {
   feedbackSummary: (scanId: string) => request<FeedbackSummary>(`/feedback/summary${query({ scan_id: scanId })}`),
   reportMissed: (input: MissedFindingReportInput) => request<FeedbackLog>("/feedback/missed-findings", json(input)),
 
-  // Training dashboard: the signed-in dentist's own patients only.
+  // Terms of use: every dentist accepts the current version once.
+  terms: () => request<TermsStatus>("/terms"),
+  acceptTerms: (version: string) => request<TermsStatus>("/terms/accept", json({ version })),
+
+  // Training dashboard: developers only (403 for dentists), across all clinics.
   trainingSummary: () => request<TrainingSummary>("/training/summary"),
 };

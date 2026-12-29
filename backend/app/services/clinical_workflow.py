@@ -71,6 +71,7 @@ class ClinicalWorkflowService:
         today: Callable[[], date] = date.today,
         feedback=None,
         label_sets=None,
+        terms=None,
     ):
         self.patients = patients
         self.scans = scans
@@ -82,6 +83,7 @@ class ClinicalWorkflowService:
         self._today = today
         self.feedback = feedback  # clinical_feedback_logs service; None disables the ledger
         self.label_sets = label_sets  # scan_label_sets service
+        self.terms = terms  # terms_acceptances service; None = nobody has accepted
 
     # --- Step 4: recommendation ----------------------------------------------
 
@@ -476,8 +478,8 @@ class ClinicalWorkflowService:
         blockers = []
         if not complete:
             blockers.append("The review is not complete")
-        if not (patient and patient.training_consent):
-            blockers.append("The patient's consent to training use is not recorded")
+        if not (patient and await self._accepted_terms(patient.dentist_id)):
+            blockers.append("The dentist has not accepted the terms of use")
         if latest and latest.unlocated_missed:
             blockers.append("A missed finding was reported without a box: draw it on the image")
         return ReviewState(
@@ -508,11 +510,15 @@ class ClinicalWorkflowService:
         ):
             raise RuleViolationError("The box reaches outside the image")
 
-    async def training_summary(self, dentist_id: UUID) -> TrainingSummary:
-        """How much of this dentist's reviewing is training data, and how far from a retrain."""
-        rows = await self._labels().rows_for_dentist(dentist_id)
-        statuses = await self.scans.statuses_for_dentist(dentist_id)
-        return TrainingSummary(**summarise(rows, statuses))
+    async def training_summary(self) -> TrainingSummary:
+        """Developers only: every clinic's completed reviews, and how far from a retrain."""
+        rows = await self._labels().all_rows()
+        statuses = await self.scans.all_statuses()
+        accepted = await self.terms.accepted_dentists() if self.terms else set()
+        return TrainingSummary(**summarise(rows, statuses, accepted))
+
+    async def _accepted_terms(self, dentist_id: UUID | None) -> bool:
+        return bool(dentist_id and self.terms and await self.terms.has_accepted(dentist_id))
 
     def _labels(self):
         if self.label_sets is None:

@@ -96,8 +96,6 @@ export interface Patient {
   current_medications: string[];
   medical_conditions: string[];
   notes: string | null;
-  /** The patient agreed that de-identified scans may be used to train the model. */
-  training_consent: boolean;
   dentist_id?: string | null;
   created_at?: string;
   updated_at?: string;
@@ -116,7 +114,6 @@ export interface PatientCreate {
   current_medications: string[];
   medical_conditions: string[];
   notes?: string | null;
-  training_consent?: boolean;
 }
 
 export type PatientUpdate = Partial<PatientCreate>;
@@ -476,6 +473,8 @@ export interface TrainingSummary {
   completed_reviews: number;
   /** Completed reviews an export would include. */
   usable: number;
+  /** Dentists with at least one usable scan. */
+  contributing_dentists: number;
   /** Reason -> number of completed reviews held back. */
   excluded: Record<string, number>;
   labels: Record<string, number>;
@@ -488,4 +487,12 @@ export interface TrainingSummary {
     test_lesions_target: number;
     ready: boolean;
   };
+}
+
+// --- Terms of use (GET /terms, POST /terms/accept) ------------------------------------------
+
+export interface TermsStatus {
+  version: string;
+  accepted: boolean;
+  accepted_at: string | null;
 }

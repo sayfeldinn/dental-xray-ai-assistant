@@ -9,9 +9,12 @@ import pytest
 from scripts.export_training_set import select, snapshot_id, write
 
 PATIENT = str(uuid4())
+DENTIST = str(uuid4())
+OTHER = str(uuid4())  # never accepted the terms
+ACCEPTED = {DENTIST}
 
 
-def row(version=1, consent=True, status="reviewed", scan_id=None, **kw):
+def row(version=1, dentist=DENTIST, status="reviewed", scan_id=None, **kw):
     return {
         "scan_id": scan_id or str(uuid4()),
         "version": version,
@@ -26,16 +29,16 @@ def row(version=1, consent=True, status="reviewed", scan_id=None, **kw):
         "scans": {
             "status": status,
             "patient_id": PATIENT,
-            "patients": {"training_consent": consent},
+            "patients": {"dentist_id": dentist},
         },
         **kw,
     }
 
 
-def test_only_consented_complete_and_located_reviews_are_exported():
+def test_only_complete_located_reviews_of_dentists_who_accepted_the_terms_are_exported():
     good = row()
     rows, skipped = select(
-        [good, row(consent=False), row(status="analyzed"), row(unlocated_missed=1)]
+        [good, row(dentist=OTHER), row(status="analyzed"), row(unlocated_missed=1)], ACCEPTED
     )
     assert rows == [good] and sum(skipped.values()) == 3
 
@@ -43,7 +46,7 @@ def test_only_consented_complete_and_located_reviews_are_exported():
 def test_only_the_latest_version_counts():
     old = row(version=1)
     new = row(version=2, scan_id=old["scan_id"])
-    assert select([new, old])[0] == [new]
+    assert select([new, old], ACCEPTED)[0] == [new]
     assert snapshot_id([old]) != snapshot_id([new])
 
 
@@ -87,7 +90,7 @@ def test_the_locked_test_patients_also_get_ground_truth_for_the_evaluator(tmp_pa
         patient = uuid4()
         by_split.setdefault(split_of(patient), str(patient))
     rows = [
-        row(scans={"status": "reviewed", "patient_id": p, "patients": {"training_consent": True}})
+        row(scans={"status": "reviewed", "patient_id": p, "patients": {"dentist_id": DENTIST}})
         for p in by_split.values()
     ]
     write(rows, tmp_path / "snap", lambda path: buffer.getvalue())

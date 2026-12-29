@@ -46,7 +46,7 @@ Longitudinal clinical data needed for safety checks.
 | `allergies` | `TEXT[]` | default `{}` | e.g. `{'penicillin'}` |
 | `current_medications` | `TEXT[]` | default `{}` | e.g. `{'warfarin'}` |
 | `medical_conditions` | `TEXT[]` | default `{}` | e.g. `{'cardiac_endocarditis_risk','gi_ulcer'}` |
-| `training_consent` | `BOOLEAN` | NOT NULL, default `false` | Patient agreed that de-identified scans may train the model; only these are exported |
+| `training_consent` | `BOOLEAN` | NOT NULL, default `false` | Unused since 2026-12-29 (replaced by `terms_acceptances`); kept so older app versions work |
 
 The three arrays are free text; the backend matches them against alias tables (see `CLINICAL_GUIDELINES.md` §5.11).
 
@@ -131,7 +131,7 @@ Immutable audit log, written by `ClinicalWorkflowService` (Phase 4; see `docs/hi
 | `notes` | `TEXT` | nullable | |
 
 ### 2.7 `scan_label_sets`
-One immutable snapshot per completed review: the training data for the next model (migration `20261219_training_labels.sql`). Rows are inserted and read, never updated. `backend/scripts/export_training_set.py` turns the latest version of each consented scan into a YOLO dataset.
+One immutable snapshot per completed review: the training data for the next model (migration `20261219_training_labels.sql`). Rows are inserted and read, never updated. `backend/scripts/export_training_set.py` turns the latest version of each completed scan whose dentist accepted the terms of use (§2.8) into a YOLO dataset.
 
 | Column | Type | Constraints | Description |
 | :--- | :--- | :--- | :--- |
@@ -145,6 +145,15 @@ One immutable snapshot per completed review: the training data for the next mode
 | `unlocated_missed` | `INT` | NOT NULL, default 0 | Missed lesions reported without a box; such scans are not exported |
 
 ---
+
+### 2.8 `terms_acceptances`
+The terms of use each dentist accepted (migration `20261229_terms_acceptances.sql`). Dentists accept on first sign-in; the terms allow de-identified radiographs and labels to be sent to the DentalAI team for retraining, so the training export only takes scans whose dentist has a row here. Inserted, never updated.
+
+| Column | Type | Constraints | Description |
+| :--- | :--- | :--- | :--- |
+| `dentist_id` | `UUID` | NOT NULL, FK `auth.users` CASCADE | |
+| `terms_version` | `VARCHAR(20)` | NOT NULL, UNIQUE with `dentist_id` | e.g. `2026-12-29`; new wording means a new version, accepted again |
+| `accepted_at` | `TIMESTAMPTZ` | NOT NULL, default `now()` | |
 
 ## 3. How to Alter the Schema
 

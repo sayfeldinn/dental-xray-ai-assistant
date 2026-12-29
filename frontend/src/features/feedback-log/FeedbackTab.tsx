@@ -29,7 +29,7 @@ export function FeedbackTab({ scanId }: { scanId: string }) {
 
   return (
     <div className="space-y-4">
-      <p className="text-sm text-slate-600">Corrections are recorded automatically when you reject, relabel, renumber or move a finding, draw a missed one, or change, override or reject a proposal. When you mark the review complete, the findings are also saved as training labels for the next model.</p>
+      <p className="text-sm text-slate-600">Corrections are recorded automatically when you reject, relabel, renumber or move a finding, draw a missed one, or change, override or reject a proposal.</p>
       {summary.data && summary.data.total > 0 && (
         <div className="flex flex-wrap gap-2">
           {Object.entries(summary.data.by_correction_type).map(([k, n]) => <Badge key={k} tone="violet">{humanize(k)}: {n}</Badge>)}

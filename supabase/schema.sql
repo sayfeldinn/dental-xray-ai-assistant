@@ -45,7 +45,7 @@ CREATE TABLE IF NOT EXISTS patients (
     current_medications TEXT[] DEFAULT '{}',      -- e.g. ARRAY['warfarin', 'chronic_alcohol']
     medical_conditions TEXT[] DEFAULT '{}',       -- e.g. ARRAY['cardiac_risk_endocarditis', 'renal_impairment', 'hepatic_impairment', 'gi_ulcer', 'asthma']
     notes TEXT,
-    training_consent BOOLEAN NOT NULL DEFAULT FALSE, -- patient agreed to de-identified scans training the model
+    training_consent BOOLEAN NOT NULL DEFAULT FALSE, -- unused since 2026-12-29: see terms_acceptances
 
     created_at TIMESTAMPTZ DEFAULT NOW(),
     updated_at TIMESTAMPTZ DEFAULT NOW()
@@ -213,6 +213,17 @@ CREATE TABLE IF NOT EXISTS scan_label_sets (
     UNIQUE (scan_id, version)
 );
 
+-- Table: terms_acceptances
+-- The terms of use each dentist accepted. A scan is exported for training only if the dentist who
+-- owns the patient has accepted the terms (they allow de-identified data to be sent for retraining).
+CREATE TABLE IF NOT EXISTS terms_acceptances (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    dentist_id UUID NOT NULL REFERENCES auth.users(id) ON DELETE CASCADE,
+    terms_version VARCHAR(20) NOT NULL,
+    accepted_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    UNIQUE (dentist_id, terms_version)
+);
+
 -- ------------------------------------------------------------------------------
 -- 4. PERFORMANCE INDEXES
 -- ------------------------------------------------------------------------------
@@ -263,6 +274,7 @@ ALTER TABLE treatments ENABLE ROW LEVEL SECURITY;
 ALTER TABLE prescriptions ENABLE ROW LEVEL SECURITY;
 ALTER TABLE clinical_feedback_logs ENABLE ROW LEVEL SECURITY;
 ALTER TABLE scan_label_sets ENABLE ROW LEVEL SECURITY;
+ALTER TABLE terms_acceptances ENABLE ROW LEVEL SECURITY;
 
 -- No policies for the anon/authenticated roles: with RLS on, client roles are denied by default.
 -- Only the backend (service-role key, which bypasses RLS) touches these tables, and it scopes

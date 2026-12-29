@@ -5,6 +5,7 @@ import { PatientsPage } from "./features/patients/PatientsPage";
 import { PatientPage } from "./features/patients/PatientPage";
 import { ScanPage } from "./features/scan-review/ScanPage";
 import { TrainingPage } from "./features/training/TrainingPage";
+import { TermsGate, TermsPage } from "./features/terms/TermsGate";
 import { lazy, Suspense } from "react";
 import { LoginPage } from "./features/auth/LoginPage";
 import { NewPasswordPage } from "./features/auth/NewPasswordPage";
@@ -31,17 +32,22 @@ export function App() {
   }
 
   const name = (session.user.user_metadata?.full_name as string | undefined) ?? session.user.email;
+  // Only the backend can grant this (scripts/set_developer.py) and it re-checks on every request;
+  // here it only decides whether to show the link.
+  const developer = session.user.app_metadata?.role === "developer";
   return (
+    <TermsGate userId={session.user.id} onSignOut={() => void signOut()}>
     <div className="flex min-h-full flex-col">
       <header className="sticky top-0 z-10 border-b border-brand-100 bg-white/90 backdrop-blur">
         <div className="mx-auto flex max-w-7xl flex-wrap items-center gap-x-6 gap-y-2 px-4 py-3 sm:px-6">
           <Link to="/" aria-label="DentalAI home"><Logo /></Link>
           <nav className="text-sm">
             <NavLink to="/" end className={({ isActive }) => `rounded-full px-3 py-1.5 font-medium ${isActive ? "bg-brand-50 text-brand-700" : "text-ink/70 hover:text-ink"}`}>Patients</NavLink>
-            <NavLink to="/training" className={({ isActive }) => `rounded-full px-3 py-1.5 font-medium ${isActive ? "bg-brand-50 text-brand-700" : "text-ink/70 hover:text-ink"}`}>Training data</NavLink>
+            {developer && <NavLink to="/training" className={({ isActive }) => `rounded-full px-3 py-1.5 font-medium ${isActive ? "bg-brand-50 text-brand-700" : "text-ink/70 hover:text-ink"}`}>Training data</NavLink>}
           </nav>
           <span className="ml-auto flex items-center gap-3 text-sm">
             <span className="hidden text-ink/70 sm:inline" title={session.user.email}>{name}</span>
+            <Link to="/terms" className="text-xs text-ink/60 hover:text-ink">Terms</Link>
             <button onClick={() => void signOut()} className="rounded-full bg-brand-600 px-4 py-1.5 font-semibold text-white hover:bg-brand-700">Sign out</button>
           </span>
         </div>
@@ -53,12 +59,14 @@ export function App() {
           <Route path="/login" element={<Navigate to="/" replace />} />
           <Route path="/patients/:patientId" element={<PatientPage />} />
           <Route path="/scans/:scanId" element={<ScanPage />} />
-          <Route path="/training" element={<TrainingPage />} />
+          <Route path="/training" element={developer ? <TrainingPage /> : <Navigate to="/" replace />} />
+          <Route path="/terms" element={<TermsPage userId={session.user.id} />} />
           <Route path="/patients/:patientId/cbct" element={<Suspense fallback={<Spinner label="Loading CBCT viewer…" />}><CbctStudyPage /></Suspense>} />
           <Route path="*" element={<Empty>Page not found.</Empty>} />
         </Routes>
       </main>
     </div>
+    </TermsGate>
   );
 }
 

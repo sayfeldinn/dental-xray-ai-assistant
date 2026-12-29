@@ -128,13 +128,6 @@ class FakeScans:
     async def get_scan(self, scan_id):
         return self.rows.get(scan_id)
 
-    def owned_by(self, dentist_id, patients: "FakePatients"):
-        return [
-            s
-            for s in self.rows.values()
-            if (p := patients.rows.get(s.patient_id)) and p.dentist_id == dentist_id
-        ]
-
     async def update_scan(self, scan_id, data):
         self.rows[scan_id] = self.rows[scan_id].model_copy(
             update=data.model_dump(exclude_unset=True)
@@ -307,9 +300,9 @@ class FakeLabelSets:
         rows = [r for r in self.rows if r.scan_id == scan_id]
         return max(rows, key=lambda r: r.version, default=None)
 
-    async def rows_for_dentist(self, dentist_id):
-        """Joined like the Supabase query: label set + scan + patient consent."""
-        scans = {s.id: s for s in self.world.scans.owned_by(dentist_id, self.world.patients)}
+    async def all_rows(self):
+        """Joined like the Supabase query: label set + scan + the patient's dentist."""
+        scans, patients = self.world.scans.rows, self.world.patients.rows
         return [
             {
                 **r.model_dump(mode="json"),
@@ -317,15 +310,29 @@ class FakeLabelSets:
                     "status": scans[r.scan_id].status,
                     "patient_id": str(scans[r.scan_id].patient_id),
                     "patients": {
-                        "training_consent": self.world.patients.rows[
-                            scans[r.scan_id].patient_id
-                        ].training_consent
+                        "dentist_id": str(patients[scans[r.scan_id].patient_id].dentist_id)
                     },
                 },
             }
             for r in self.rows
-            if r.scan_id in scans
         ]
+
+
+class FakeTerms:
+    def __init__(self):
+        self.rows: dict[tuple[UUID, str], datetime] = {}
+
+    async def accepted_at(self, dentist_id, version):
+        return self.rows.get((dentist_id, version))
+
+    async def accept(self, dentist_id, version):
+        self.rows.setdefault((dentist_id, version), NOW)
+
+    async def has_accepted(self, dentist_id):
+        return any(d == dentist_id for d, _ in self.rows)
+
+    async def accepted_dentists(self):
+        return {str(d) for d, _ in self.rows}
 
 
 class World:
@@ -344,7 +351,8 @@ class World:
         self.feedback = FakeFeedback()
         self.label_sets = FakeLabelSets()
         self.label_sets.world = self
-        self.scans.statuses_for_dentist = self._statuses
+        self.terms = FakeTerms()
+        self.scans.all_statuses = self._statuses
 
         self.workflow = ClinicalWorkflowService(
             self.patients,
@@ -355,10 +363,16 @@ class World:
             today=lambda: TODAY,
             feedback=self.feedback,
             label_sets=self.label_sets,
+            terms=self.terms,
         )
 
-    async def _statuses(self, dentist_id):
-        return [s.status for s in self.scans.owned_by(dentist_id, self.patients)]
+    async def _statuses(self):
+        return [s.status for s in self.scans.rows.values()]
+
+    async def accept_terms(self, dentist_id: UUID = DENTIST_ID):
+        from app.domain.terms import TERMS_VERSION
+
+        await self.terms.accept(dentist_id, TERMS_VERSION)
 
     def add_finding(self, **kwargs) -> Finding:
         f = make_finding(scan_id=self.scan_id, patient_id=self.patient.id, **kwargs)
@@ -366,17 +380,18 @@ class World:
         return f
 
 
-def http_client(w: "World", dentist_id: UUID = DENTIST_ID):
+def http_client(w: "World", dentist_id: UUID = DENTIST_ID, developer: bool = False):
     """An HTTP client for the app wired to a World's fakes, signed in as `dentist_id`."""
     import httpx
-    from app.api.deps import get_access, get_current_dentist, get_workflow
+    from app.api.deps import get_access, get_current_dentist, get_terms, get_workflow
     from app.core.auth import AuthenticatedDentist
     from app.main import app
     from app.services.access import AccessService
 
     app.dependency_overrides[get_workflow] = lambda: w.workflow
+    app.dependency_overrides[get_terms] = lambda: w.terms
     app.dependency_overrides[get_current_dentist] = lambda: AuthenticatedDentist(
-        id=dentist_id, email="dentist@test"
+        id=dentist_id, email="dentist@test", is_developer=developer
     )
     app.dependency_overrides[get_access] = lambda: AccessService(
         w.patients, w.scans, w.findings, w.treatments, w.prescriptions

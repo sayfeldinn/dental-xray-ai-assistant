@@ -1,58 +1,57 @@
-# Training-data consent and sharing: draft template
+# Training-data terms and sharing: draft
 
 > **Draft. Not legal advice.** This is a starting point for a lawyer who knows the data-protection
 > law where the clinic operates (for example Egypt's Personal Data Protection Law No. 151 of 2020,
 > or GDPR for EU patients). Health data is a special category almost everywhere: do not use it for
 > training until the lawyer has signed off on the wording and the agreement below.
 
-## Part A: Patient consent (one per patient)
+## How it works (since 2026-12-29)
 
-**Use of my dental X-rays to improve the AI assistant**
+Dentists see nothing about training inside the app. On first sign-in they read and accept the
+**terms of use**, which say that de-identified X-rays and their findings may be sent to the
+DentalAI team to retrain the AI. The app stays closed until they accept. A scan is used for training
+only if the dentist who owns the patient has accepted the terms.
 
-My dentist uses an AI assistant that suggests findings on dental X-rays. The dentist checks and
-corrects every suggestion. I am asked whether my X-rays, together with my dentist's corrections, may
-be used to train future versions of the assistant.
+- Wording shown to dentists: `frontend/src/features/terms/terms.ts` (version `2026-12-29`).
+- Acceptance is recorded per dentist and version in `terms_acceptances`.
+- New wording means a new version: every dentist is asked to accept again.
+- The training dashboard is for developers only (`backend/scripts/set_developer.py`).
 
-If I agree:
+This replaced a per-patient consent box on the patient form (`patients.training_consent`, now
+unused).
 
-- My X-rays and my dentist's findings are copied into a training set **without my name, date of
-  birth, contact details or notes**. The image file is re-encoded, which strips the information
-  stored inside it.
-- Each X-ray carries only a random code. The key linking the code to me stays at the clinic.
-- The training set is used only to build and test the dental AI. It is not sold, and it is not used
-  to make decisions about me.
-- [Who may access it: the clinic, and the software provider under a written agreement.]
-- [How long it is kept, and where it is stored.]
+**Question for the lawyer, before real patient data is used:** the terms make the *dentist* agree
+and confirm that patients were told and, where the law requires it, consented. Under most
+health-data laws the *patient* is the data subject. Decide whether:
 
-Saying no does not change my treatment in any way.
+1. the clinic's own registration form must include a patient consent line (a suggested wording is
+   below), or
+2. de-identified data falls outside consent requirements where the clinic operates.
 
-I can withdraw consent at any time by telling the clinic. My X-rays will then be left out of every
-**future** training set. A model already trained cannot "unlearn" one image; this is stated here so
-that I know it.
+### Suggested line for the clinic's patient registration form
 
-☐ I agree  ☐ I do not agree
+> My dentist uses an AI assistant on dental X-rays. De-identified copies of my X-rays and my
+> dentist's findings (without my name, date of birth, contact details or notes) may be used to
+> improve it. I can object at any time by telling the clinic; my X-rays will then be left out of
+> future training. Objecting does not change my treatment.
 
-Name ____________ Signature ____________ Date ____________
+## How the system keeps the promises in the terms
 
-For a child, a parent or guardian signs.
-
-## Part B: How the system enforces it
-
-| Promise | Where it is enforced |
+| Promise in the terms | Where it is enforced |
 |---|---|
-| Only consenting patients | `patients.training_consent` (off by default). `backend/scripts/export_training_set.py` skips every other patient. |
-| No name, birth date or notes | The export holds only the image, the boxes and a pseudonym. Dentist notes are never copied. |
-| Metadata stripped | The export re-encodes every image to PNG, which drops EXIF and other embedded data. |
-| Withdrawal | Untick consent on the patient. The next export leaves them out. Earlier exports must be deleted by hand: see Part C. |
-| No accidental publication | `training-exports/` is gitignored. Exports never go into the repository. |
+| Only dentists who accepted | `terms_acceptances`. `backend/scripts/export_training_set.py` skips every other dentist's scans. |
+| No name, birth date, record numbers or notes | The export holds only the image, the boxes and a pseudonym. Dentist notes are never copied. |
+| Information inside the file removed | The export re-encodes every image to PNG, which drops EXIF and other embedded data. |
+| Text printed on the image removed | **Manual**: look through each export and crop or mask burned-in text before uploading it. Not automated yet. |
+| A patient who objects is left out | **Manual today**: there is no per-patient switch any more. Delete that patient's scans from future exports by hand, and from exports already held (agreement below, item 6). Worth automating if objections happen. |
+| No accidental publication | `training-exports/` is gitignored. Exports never go into the repository. Kaggle datasets are private. |
 
 **Gaps a lawyer should know about:**
 
 - A panoramic radiograph can sometimes be re-identified from distinctive dental work.
-- Burned-in text on the image (a name or date printed by the X-ray unit) is **not** removed. Crop
-  or mask it before upload, or add a check.
+- The terms promise burned-in text is removed; today that depends on a person checking each export.
 
-## Part C: Data-sharing agreement between clinic and provider (headings to fill in)
+## Data-sharing agreement between clinic and provider (headings to fill in)
 
 1. **Parties and roles.** The clinic is the controller; the provider is the processor for training.
 2. **Purpose.** Only to train and evaluate the dental AI. No other use, no resale.

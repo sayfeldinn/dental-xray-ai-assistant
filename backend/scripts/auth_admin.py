@@ -51,3 +51,11 @@ def find_user(email: str) -> dict | None:
 def delete_user(user_id: str) -> None:
     with _client() as c:
         c.delete(f"/users/{user_id}").raise_for_status()
+
+
+def set_app_metadata(user_id: str, app_metadata: dict) -> dict:
+    """Merged into the user's app_metadata, which only the service-role key can change."""
+    with _client() as c:
+        r = c.put(f"/users/{user_id}", json={"app_metadata": app_metadata})
+        r.raise_for_status()
+        return r.json()

@@ -1,6 +1,7 @@
 """
 DentalAI - Training Dashboard Domain Models
-How much of a dentist's reviewing has become training data, and how far it is from a retrain.
+Developers only: how much of the clinics' reviewing has become training data, and how far it is
+from a retrain.
 """
 
 from pydantic import Field
@@ -35,6 +36,7 @@ class TrainingSummary(BaseEntity):
     scans: dict[str, int] = Field(default_factory=dict, description="Scans by status")
     completed_reviews: int = Field(..., description="Scans with at least one label set")
     usable: int = Field(..., description="Completed reviews an export would include")
+    contributing_dentists: int = Field(..., description="Dentists with at least one usable scan")
     excluded: dict[str, int] = Field(default_factory=dict, description="Reason -> scans")
     labels: dict[str, int] = Field(default_factory=dict, description="Usable lesions per disease")
     splits: dict[str, SplitCounts]

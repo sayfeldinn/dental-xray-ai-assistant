@@ -1,5 +1,4 @@
 import { useQuery } from "@tanstack/react-query";
-import { Link } from "react-router-dom";
 import { api } from "../../lib/api";
 import { diseaseKind } from "../../lib/findingStyle";
 import type { DiseaseAgreement, TrainingSummary } from "../../lib/types";
@@ -27,8 +26,8 @@ export function TrainingPage() {
       <div>
         <h1 className="display text-4xl">Training data</h1>
         <p className="mt-1 max-w-2xl text-sm text-ink/70">
-          Every scan you mark <em>review complete</em> becomes labelled data for the next model, if the patient consented.
-          These counts cover your own patients only.
+          Developers only. Every scan a dentist marks <em>review complete</em> becomes labelled data for the next model,
+          if that dentist accepted the terms of use. Counts cover all clinics.
         </p>
       </div>
 
@@ -61,11 +60,12 @@ function Dashboard({ s }: { s: TrainingSummary }) {
         </p>
       </Card>
 
-      <div className="grid gap-3 sm:grid-cols-4">
+      <div className="grid gap-3 sm:grid-cols-5">
         <Stat label="Awaiting review" value={awaiting} hint="analysed, not yet completed" />
         <Stat label="Completed reviews" value={s.completed_reviews} />
         <Stat label="Usable for training" value={s.usable} />
         <Stat label="Held back" value={heldBack} />
+        <Stat label="Contributing dentists" value={s.contributing_dentists} />
       </div>
 
       {heldBack > 0 && (
@@ -80,7 +80,7 @@ function Dashboard({ s }: { s: TrainingSummary }) {
             ))}
           </ul>
           <p className="mt-3 text-xs text-slate-500">
-            Consent is recorded on the patient's page. A missed lesion reported by tooth only has to be drawn on the X-ray.
+            A dentist accepts the terms of use on first sign-in. A missed lesion reported by tooth only has to be drawn on the X-ray.
             A scan changed after completion needs <em>review complete</em> again.
           </p>
         </Card>
@@ -112,10 +112,10 @@ function Dashboard({ s }: { s: TrainingSummary }) {
       </Card>
 
       <Card>
-        <h2 className="px-5 pt-5 text-lg font-semibold">How the AI did on your reviews</h2>
-        <p className="px-5 text-xs text-slate-500">Across all your completed reviews, with or without consent. This is where the next model has most to learn.</p>
+        <h2 className="px-5 pt-5 text-lg font-semibold">How the AI did on the dentists' reviews</h2>
+        <p className="px-5 text-xs text-slate-500">Across all completed reviews, usable for training or not. This is where the next model has most to learn.</p>
         {s.completed_reviews === 0 ? (
-          <Empty>No completed reviews yet. <Link to="/" className="text-brand-700 hover:underline">Open a patient</Link> and review a scan.</Empty>
+          <Empty>No completed reviews yet. They appear once dentists mark scans <em>review complete</em>.</Empty>
         ) : (
           <div className="mt-3 overflow-x-auto">
             <table className="w-full text-sm">

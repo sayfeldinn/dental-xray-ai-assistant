@@ -61,7 +61,8 @@ labels is saved. The old version is kept.
 
 A completed scan is left out of the training export when:
 
-- the patient has not given training consent (see [TRAINING_DATA_CONSENT.md](TRAINING_DATA_CONSENT.md));
+- the dentist has not accepted the terms of use (asked once, on first sign-in; see
+  [TRAINING_DATA_CONSENT.md](TRAINING_DATA_CONSENT.md));
 - an old missed-lesion report has no box: draw the box on that tooth to settle it;
 - the radiograph is not a panoramic. CBCT labelling comes later.
 

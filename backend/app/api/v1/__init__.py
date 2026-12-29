@@ -10,6 +10,7 @@ from .patients import router as patients_router
 from .prescriptions import router as prescriptions_router
 from .recommendations import router as recommendations_router
 from .scans import router as scans_router
+from .terms import router as terms_router
 from .training import router as training_router
 from .treatments import router as treatments_router
 
@@ -24,5 +25,6 @@ api_router.include_router(treatments_router)
 api_router.include_router(prescriptions_router)
 api_router.include_router(feedback_router)
 api_router.include_router(training_router)
+api_router.include_router(terms_router)
 
 __all__ = ["api_router"]

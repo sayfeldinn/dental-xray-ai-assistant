@@ -146,14 +146,18 @@ The API will be available at:
 - `GET /api/v1/feedback/summary?scan_id=` - Counts by stage and correction type
 - `POST /api/v1/feedback/missed-findings` - Report a missed lesion by tooth only (prefer `POST /findings`: a scan with an unlocated lesion is not exported for training)
 
-### Training data (`/api/v1/training`)
-- `GET /api/v1/training/summary` - The signed-in dentist's own patients: completed reviews, how many an export would use and why the rest are held back, lesions per train / val / locked-test split, AI agreement per disease, and progress towards a retrain (the *Training data* page)
+### Terms of use (`/api/v1/terms`)
+- `GET /api/v1/terms` - Current terms version and whether the signed-in dentist accepted it (the app opens only after acceptance)
+- `POST /api/v1/terms/accept` - `{"version": ...}`; 409 if it is not the current version. The text is in `frontend/src/features/terms/terms.ts`
+
+### Training data (`/api/v1/training`) — developers only
+- `GET /api/v1/training/summary` - 403 unless the account has the developer role. All clinics: completed reviews, how many an export would use and why the rest are held back, lesions per train / val / locked-test split, AI agreement per disease, and progress towards a retrain (the *Training data* page, shown only to developers). Grant the role with `python -m scripts.set_developer --email ...` (`--remove` to take it away); the person signs out and in again
 
 Finding reviews also write the ledger (false positive, misclassification, tooth renumbered, box adjusted). Behaviour: `docs/history/PHASE4_STATUS.md`.
 
 ### Training export
-`python -m scripts.export_training_set` (dry run) / `--apply` writes a de-identified YOLO dataset of every completed, consented review to `training-exports/<snapshot>/`. Patients are split into train / val / test by a fixed rule; `test` is the locked test set, also written as `test_ground_truth.json` for `ml/eval/evaluate.py`. Retraining and promotion: `docs/ML_MODEL_SWITCH_GUIDE.md` → *Retraining with the dentists' labels*.
-How dentists should label: `docs/LABELLING_GUIDE.md`. Consent and data sharing (draft, needs a lawyer): `docs/TRAINING_DATA_CONSENT.md`.
+`python -m scripts.export_training_set` (dry run) / `--apply` writes a de-identified YOLO dataset of every completed review whose dentist accepted the terms of use to `training-exports/<snapshot>/`. Patients are split into train / val / test by a fixed rule; `test` is the locked test set, also written as `test_ground_truth.json` for `ml/eval/evaluate.py`. Retraining and promotion: `docs/ML_MODEL_SWITCH_GUIDE.md` → *Retraining with the dentists' labels*.
+How dentists should label: `docs/LABELLING_GUIDE.md`. Terms of use and data sharing (draft, needs a lawyer): `docs/TRAINING_DATA_CONSENT.md`.
 
 Full behaviour: `docs/history/PHASE3_STATUS.md`. Rules: `docs/CLINICAL_GUIDELINES.md` §4-5.
 

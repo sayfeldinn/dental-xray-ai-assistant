@@ -1,15 +1,18 @@
 """
-Which completed reviews can be trained on, and how far the clinic is from a retrain.
-Pure functions over scan_label_sets rows joined to their scan and patient:
+Which completed reviews can be trained on, and how far the clinics are from a retrain.
+Pure functions over scan_label_sets rows joined to their scan and the patient's dentist:
 
-    {..label set columns.., "scans": {"status", "patient_id", "patients": {"training_consent"}}}
+    {..label set columns.., "scans": {"status", "patient_id", "patients": {"dentist_id"}}}
+
+`accepted` is the set of dentist ids (as strings) who accepted the terms of use, which allow their
+de-identified scans to be used for training.
 
 scripts/export_training_set.py and the training dashboard both use `select`, so the dashboard
 counts exactly what an export would write.
 """
 
 from collections import Counter
-from collections.abc import Iterable
+from collections.abc import Collection, Iterable
 from typing import Any
 from uuid import UUID
 
@@ -33,11 +36,16 @@ def latest_per_scan(rows: Iterable[dict]) -> list[dict]:
     return list(latest.values())
 
 
-def exclusion(row: dict) -> str | None:
+def dentist_of(row: dict) -> str | None:
+    dentist = row["scans"]["patients"]["dentist_id"]
+    return str(dentist) if dentist else None
+
+
+def exclusion(row: dict, accepted: Collection[str]) -> str | None:
     """Why a scan's latest label set cannot be trained on, or None if it can."""
     scan = row["scans"]
-    if not scan["patients"]["training_consent"]:
-        return "no consent to training use"
+    if dentist_of(row) not in accepted:
+        return "dentist has not accepted the terms of use"
     if scan["status"] != "reviewed":
         return "changed since the review was completed"
     if row["modality"] != "panoramic":
@@ -49,11 +57,11 @@ def exclusion(row: dict) -> str | None:
     return None
 
 
-def select(rows: Iterable[dict]) -> tuple[list[dict], Counter]:
+def select(rows: Iterable[dict], accepted: Collection[str]) -> tuple[list[dict], Counter]:
     """The latest label set of every usable scan, and why the others were left out."""
     usable, skipped = [], Counter()
     for row in latest_per_scan(rows):
-        reason = exclusion(row)
+        reason = exclusion(row, accepted)
         if reason:
             skipped[reason] += 1
         else:
@@ -61,10 +69,12 @@ def select(rows: Iterable[dict]) -> tuple[list[dict], Counter]:
     return sorted(usable, key=lambda r: r["scan_id"]), skipped
 
 
-def summarise(rows: Iterable[dict], scan_statuses: Iterable[str]) -> dict[str, Any]:
+def summarise(
+    rows: Iterable[dict], scan_statuses: Iterable[str], accepted: Collection[str]
+) -> dict[str, Any]:
     """Everything the training dashboard shows, as plain data (domain/training.py types it)."""
     latest = latest_per_scan(rows)
-    usable, skipped = select(latest)
+    usable, skipped = select(latest, accepted)
 
     splits = {name: {"scans": 0, "labels": Counter()} for name in SPLITS}
     for row in usable:
@@ -72,7 +82,7 @@ def summarise(rows: Iterable[dict], scan_statuses: Iterable[str]) -> dict[str, A
         split["scans"] += 1
         split["labels"].update(label["disease"] for label in row["labels"])
 
-    # How the AI did, on every completed review (consent governs training use, not this count).
+    # How the AI did, on every completed review (the terms govern training use, not this count).
     agreement = {name: Counter() for name in CLASS_NAMES}
     for row in latest:
         for pred in row.get("ai_prediction", []):
@@ -88,6 +98,7 @@ def summarise(rows: Iterable[dict], scan_statuses: Iterable[str]) -> dict[str, A
         "scans": dict(Counter(scan_statuses)),
         "completed_reviews": len(latest),
         "usable": len(usable),
+        "contributing_dentists": len({dentist_of(row) for row in usable}),
         "excluded": dict(skipped),
         "labels": dict(sum((s["labels"] for s in splits.values()), Counter())),
         "splits": {

@@ -34,14 +34,11 @@ class LabelSetService:
         )
         return LabelSet(**response.data[0]) if response.data else None
 
-    async def rows_for_dentist(self, dentist_id: UUID) -> list[dict]:
-        """Every label set of the dentist's patients, joined as services/labels/summary.py expects."""
+    async def all_rows(self) -> list[dict]:
+        """Every label set, joined as services/labels/summary.py expects. Developers only."""
         return fetch_all(
             lambda: self.client.table(self.table)
-            .select(
-                "*, scans!inner(status, patient_id, patients!inner(training_consent, dentist_id))"
-            )
-            .eq("scans.patients.dentist_id", str(dentist_id))
+            .select("*, scans!inner(status, patient_id, patients!inner(dentist_id))")
             .order("id")
         )
 

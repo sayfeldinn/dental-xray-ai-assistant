@@ -12,7 +12,7 @@ from app.domain.recommendation import RecommendationRequest
 from app.services.labels import CLASS_NAMES, split_of, yolo_lines
 from pydantic import ValidationError
 
-from tests.conftest import OTHER_DENTIST_ID, http_client, make_patient
+from tests.conftest import OTHER_DENTIST_ID, http_client
 
 BOX = [100, 50, 200, 150]
 
@@ -114,7 +114,8 @@ async def test_editing_a_drawn_finding_is_not_a_correction_of_the_ai(world):
 
 
 async def test_a_completed_review_freezes_what_the_dentist_says_is_there(world):
-    w = world(make_patient(training_consent=True))
+    w = world()
+    await w.accept_terms()
     keep = w.add_finding(disease="Caries", fdi="36", review_status="pending")
     drop = w.add_finding(disease="Impacted", fdi="48", review_status="pending")
     with pytest.raises(ConflictError, match="2 pending"):
@@ -152,7 +153,7 @@ async def test_a_change_reopens_the_review_and_completing_again_adds_a_version(w
     assert [len(r.labels) for r in w.label_sets.rows] == [1, 0]  # version 1 is untouched
 
 
-async def test_consent_and_located_lesions_are_required_for_training(world):
+async def test_accepted_terms_and_located_lesions_are_required_for_training(world):
     w = world()
     await w.workflow.report_missed_finding(
         MissedFindingReport(scan_id=w.scan_id, tooth_fdi="47", disease="Caries")
@@ -162,6 +163,8 @@ async def test_consent_and_located_lesions_are_required_for_training(world):
     await w.workflow.add_finding(drawn(w), None)  # drawing it on the image settles the report
     state = await w.workflow.complete_review(w.scan_id, None)
     assert state.latest.unlocated_missed == 0 and len(state.blockers) == 1
+    await w.accept_terms()
+    assert (await w.workflow.review_state(w.scan_id)).usable_for_training
 
 
 # --- training labels --------------------------------------------------------------------

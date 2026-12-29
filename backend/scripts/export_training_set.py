@@ -4,8 +4,8 @@ Export completed reviews as a frozen, de-identified YOLO dataset for retraining 
     cd backend && python -m scripts.export_training_set                 # dry run: what would be exported
     cd backend && python -m scripts.export_training_set --apply         # write ../training-exports/<snapshot>/
 
-Only scans whose review is complete AND whose patient consented to training use are exported, always
-with their latest label set. Patients are assigned to train / val / test by a fixed rule
+Only scans whose review is complete AND whose dentist accepted the terms of use (which allow
+de-identified data to be sent to us for retraining) are exported, always with their latest label set. Patients are assigned to train / val / test by a fixed rule
 (app/services/labels/yolo.py): the test patients are the locked test set, never train on them.
 
 Names, ids and image metadata are removed. Text burned INTO the pixels is not: look through the
@@ -24,9 +24,9 @@ from typing import Any
 from uuid import UUID
 
 from app.services.labels import CLASS_NAMES, dentex_ground_truth, select, split_of, yolo_lines
+from app.services.supabase_client.paging import fetch_all
 
 DEFAULT_OUT = Path(__file__).resolve().parents[2] / "training-exports"
-PAGE = 500
 
 
 def pseudonym(value: Any) -> str:
@@ -92,20 +92,17 @@ def write(rows: list[dict], out: Path, download: Callable[[str], bytes]) -> dict
     return manifest
 
 
-def fetch(db) -> list[dict]:
-    rows: list[dict] = []
-    while True:
-        page = (
-            db.table("scan_label_sets")
-            .select("*, scans(status, patient_id, patients(training_consent))")
-            .order("id")
-            .range(len(rows), len(rows) + PAGE - 1)
-            .execute()
-            .data
-        )
-        rows.extend(page)
-        if len(page) < PAGE:
-            return rows
+def fetch(db) -> tuple[list[dict], set[str]]:
+    """Every label set (joined to its patient's dentist), and the dentists who accepted the terms."""
+    rows = fetch_all(
+        lambda: db.table("scan_label_sets")
+        .select("*, scans!inner(status, patient_id, patients!inner(dentist_id))")
+        .order("id")
+    )
+    accepted = fetch_all(
+        lambda: db.table("terms_acceptances").select("id, dentist_id").order("id")
+    )
+    return rows, {row["dentist_id"] for row in accepted}
 
 
 def main() -> int:
@@ -117,7 +114,7 @@ def main() -> int:
     from app.core.config import settings
     from app.core.supabase_client import supabase_admin as db
 
-    rows, skipped = select(fetch(db))
+    rows, skipped = select(*fetch(db))
     splits = Counter(split_of(UUID(r["scans"]["patient_id"])) for r in rows)
     diseases = Counter(label["disease"] for r in rows for label in r["labels"])
     print(f"{len(rows)} scan(s) ready: {dict(splits)}; findings: {dict(diseases)}")

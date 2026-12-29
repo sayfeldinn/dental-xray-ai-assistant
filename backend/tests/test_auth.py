@@ -49,6 +49,14 @@ def token(key=KEY, alg="ES256", **over):
 def test_valid_token_yields_the_dentist():
     d = verifier().verify(token())
     assert d.id == DENTIST_ID and d.email == "d@clinic.test" and d.full_name == "Dr Test"
+    assert not d.is_developer
+
+
+def test_the_developer_role_comes_only_from_app_metadata():
+    assert verifier().verify(token(app_metadata={"role": "developer"})).is_developer
+    # user_metadata is editable by the user, so it never grants the role.
+    forged = token(user_metadata={"full_name": "Dr Test", "role": "developer"})
+    assert not verifier().verify(forged).is_developer
 
 
 @pytest.mark.parametrize(

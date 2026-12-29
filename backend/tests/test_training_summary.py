@@ -1,6 +1,6 @@
-"""The training dashboard: what counts as training data, and only the dentist's own."""
+"""The developers' training dashboard: what counts as training data, and who may see it."""
 
-from uuid import UUID
+from uuid import UUID, uuid4
 
 from app.domain.finding import DentistFindingCreate, FindingReviewRequest
 from app.services.labels import select, split_of, summarise
@@ -8,12 +8,15 @@ from app.services.labels.summary import MIN_TEST_LESIONS, MIN_TRAIN_SCANS
 
 from tests.conftest import OTHER_DENTIST_ID, http_client, make_patient
 
+DENTIST = str(uuid4())
+ACCEPTED = {DENTIST}
+
 
 def patient_in(split: str) -> UUID:
     return next(UUID(int=i) for i in range(1000) if split_of(UUID(int=i)) == split)
 
 
-def row(scan_id, patient, version=1, consent=True, status="reviewed", labels=None, preds=()):
+def row(scan_id, patient, version=1, dentist=DENTIST, status="reviewed", labels=None, preds=()):
     return {
         "scan_id": scan_id,
         "version": version,
@@ -27,7 +30,7 @@ def row(scan_id, patient, version=1, consent=True, status="reviewed", labels=Non
         "scans": {
             "status": status,
             "patient_id": str(patient),
-            "patients": {"training_consent": consent},
+            "patients": {"dentist_id": dentist},
         },
     }
 
@@ -38,15 +41,15 @@ def test_only_the_latest_version_counts_and_exclusions_are_explained():
         row("a", train, version=1, labels=[]),
         row("a", train, version=2),  # supersedes version 1
         row("b", test, labels=[{"disease": "Periapical Lesion", "source": "dentist"}] * 3),
-        row("c", train, consent=False),
+        row("c", train, dentist=str(uuid4())),  # this dentist never accepted the terms
         row("d", train, status="analyzed"),
     ]
-    s = summarise(rows, ["reviewed", "reviewed", "analyzed", "analyzed", "uploaded"])
+    s = summarise(rows, ["reviewed", "reviewed", "analyzed", "analyzed", "uploaded"], ACCEPTED)
 
     assert s["scans"] == {"reviewed": 2, "analyzed": 2, "uploaded": 1}
-    assert (s["completed_reviews"], s["usable"]) == (4, 2)
+    assert (s["completed_reviews"], s["usable"], s["contributing_dentists"]) == (4, 2, 1)
     assert s["excluded"] == {
-        "no consent to training use": 1,
+        "dentist has not accepted the terms of use": 1,
         "changed since the review was completed": 1,
     }
     assert s["labels"] == {"Caries": 1, "Periapical Lesion": 3}
@@ -60,7 +63,7 @@ def test_only_the_latest_version_counts_and_exclusions_are_explained():
         "ready": False,
     }
     # The dashboard counts exactly what an export would write.
-    assert s["usable"] == len(select(rows)[0])
+    assert s["usable"] == len(select(rows, ACCEPTED)[0])
 
 
 def test_ai_agreement_counts_verdicts_and_lesions_the_ai_missed():
@@ -70,8 +73,8 @@ def test_ai_agreement_counts_verdicts_and_lesions_the_ai_missed():
         {"disease": "Impacted", "verdict": "modified"},
     ]
     labels = [{"disease": "Caries", "source": "ai"}, {"disease": "Caries", "source": "dentist"}]
-    # Agreement uses every completed review, consented or not.
-    s = summarise([row("a", patient_in("train"), consent=False, labels=labels, preds=preds)], [])
+    # Agreement uses every completed review, whether or not it can be trained on.
+    s = summarise([row("a", patient_in("train"), labels=labels, preds=preds)], [], set())
     by = {a["disease"]: a for a in s["ai_agreement"]}
     assert by["Caries"] == {
         "disease": "Caries",
@@ -93,11 +96,17 @@ def test_ready_once_both_targets_are_met():
     train, test = patient_in("train"), patient_in("test")
     rows = [row(f"t{i}", train) for i in range(MIN_TRAIN_SCANS)]
     rows.append(row("x", test, labels=[{"disease": "Caries"}] * MIN_TEST_LESIONS))
-    assert summarise(rows, [])["readiness"]["ready"]
+    assert summarise(rows, [], ACCEPTED)["readiness"]["ready"]
 
 
-async def test_the_dashboard_over_http_sees_only_the_dentists_own_patients(world):
-    w = world(make_patient(training_consent=True))
+async def test_dentists_never_see_the_dashboard(world):
+    w = world()
+    assert (await http_client(w).get("/api/v1/training/summary")).status_code == 403
+
+
+async def test_developers_see_every_clinic(world):
+    w = world(make_patient(dentist_id=OTHER_DENTIST_ID))  # not the developer's own patient
+    await w.accept_terms(OTHER_DENTIST_ID)
     f = w.add_finding(disease="Caries", review_status="pending")
     await w.workflow.review_finding(
         FindingReviewRequest(finding_id=f.id, review_status="rejected")
@@ -110,12 +119,8 @@ async def test_the_dashboard_over_http_sees_only_the_dentists_own_patients(world
     )
     await w.workflow.complete_review(w.scan_id, None)
 
-    client = http_client(w)
-    body = (await client.get("/api/v1/training/summary")).json()
+    body = (await http_client(w, developer=True).get("/api/v1/training/summary")).json()
     assert body["scans"] == {"reviewed": 1}
     assert (body["completed_reviews"], body["usable"], body["labels"]) == (1, 1, {"Caries": 1})
     caries = next(a for a in body["ai_agreement"] if a["disease"] == "Caries")
     assert (caries["rejected"], caries["added"]) == (1, 1)
-
-    other = (await http_client(w, OTHER_DENTIST_ID).get("/api/v1/training/summary")).json()
-    assert (other["scans"], other["completed_reviews"]) == ({}, 0)

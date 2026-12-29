@@ -43,6 +43,7 @@ TABLES = [
     "prescriptions",
     "clinical_feedback_logs",
     "scan_label_sets",
+    "terms_acceptances",
 ]
 
 results = []
@@ -96,6 +97,10 @@ try:
 
     # --- security -------------------------------------------------------------
     check("unauthenticated request is refused", c.get(f"{BACKEND}/patients").status_code == 401)
+    terms = c.get(f"{BACKEND}/terms", headers=H).json()
+    check("a new dentist has not accepted the terms yet", terms["accepted"] is False)
+    code = c.get(f"{BACKEND}/training/summary", headers=H).status_code
+    check("a dentist cannot open the developers' training dashboard", code == 403, f"HTTP {code}")
     mine = c.get(f"{BACKEND}/patients", headers=H).json()
     check(
         "new dentist sees none of the existing patients",
@@ -351,7 +356,20 @@ try:
         and drawn["disease_confidence"] is None,
         f"HTTP {r.status_code}",
     )
-    dash0 = c.get(f"{BACKEND}/training/summary", headers=H).json()
+    # Promote the throwaway account to developer; the role reaches the API in a fresh token.
+    httpx.put(
+        f"{SB}/auth/v1/admin/users/{user_id}",
+        headers=admin,
+        json={"app_metadata": {"role": "developer"}},
+    ).raise_for_status()
+    r = c.post(
+        f"{SB}/auth/v1/token?grant_type=password",
+        headers={"apikey": ANON},
+        json={"email": email, "password": password},
+    )
+    r.raise_for_status()
+    DEV = {"Authorization": f"Bearer {r.json()['access_token']}"}
+    dash0 = c.get(f"{BACKEND}/training/summary", headers=DEV).json()
     r = c.post(f"{BACKEND}/scans/{scan_id}/review/complete", headers=H)
     state = r.json()
     check(
@@ -368,13 +386,15 @@ try:
         f"{len(labels)} labels",
     )
     check(
-        "without consent the labels are not usable for training",
-        not state["usable_for_training"] and any("consent" in b for b in state["blockers"]),
+        "before the terms are accepted the labels are not usable for training",
+        not state["usable_for_training"] and any("terms" in b for b in state["blockers"]),
         "; ".join(state["blockers"]),
     )
-    r = c.put(f"{BACKEND}/patients/{patient_id}", headers=H, json={"training_consent": True})
-    check("training consent recorded", r.status_code == 200 and r.json()["training_consent"])
-    check("with consent the labels are usable", review_state()["usable_for_training"])
+    code = c.post(f"{BACKEND}/terms/accept", headers=H, json={"version": "1999-01-01"}).status_code
+    check("outdated terms cannot be accepted", code == 409, f"HTTP {code}")
+    r = c.post(f"{BACKEND}/terms/accept", headers=H, json={"version": terms["version"]})
+    check("terms accepted", r.status_code == 200 and r.json()["accepted"])
+    check("once accepted the labels are usable", review_state()["usable_for_training"])
     code = c.put(f"{BACKEND}/scans/{scan_id}", headers=H, json={"status": "reviewed"}).status_code
     check("'reviewed' cannot be set directly", code == 422, f"HTTP {code}")
     code = c.delete(f"{BACKEND}/findings/{drawn['id']}", headers=H).status_code
@@ -394,13 +414,14 @@ try:
         f"{SB}/rest/v1/scan_label_sets?select=version&scan_id=eq.{scan_id}", headers=admin
     ).json()
     check("both label versions are in the database", sorted(x["version"] for x in sets) == [1, 2])
-    r = c.get(f"{BACKEND}/training/summary", headers=H)
+    r = c.get(f"{BACKEND}/training/summary", headers=DEV)
     dash1 = r.json()
     check(
-        "training dashboard counts the completed review once (latest version only)",
+        "developer dashboard counts the completed review once (latest version only)",
         r.status_code == 200
         and dash1["completed_reviews"] == dash0["completed_reviews"] + 1
-        and dash1["scans"].get("reviewed", 0) == dash0["scans"].get("reviewed", 0) + 1,
+        and dash1["scans"].get("reviewed", 0) == dash0["scans"].get("reviewed", 0) + 1
+        and dash1["usable"] == dash0["usable"] + 1,
         f"HTTP {r.status_code}, reviews {dash0['completed_reviews']} -> {dash1['completed_reviews']}",
     )
     fb = c.get(f"{BACKEND}/feedback", headers=H, params={"scan_id": scan_id}).json()
