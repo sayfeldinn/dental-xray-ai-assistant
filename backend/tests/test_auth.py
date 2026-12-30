@@ -59,10 +59,15 @@ def test_the_developer_role_comes_only_from_app_metadata():
     assert not verifier().verify(forged).is_developer
 
 
+def test_a_token_from_a_slightly_faster_clock_is_accepted():
+    assert verifier().verify(token(iat=int(time.time()) + 4)).id == DENTIST_ID
+
+
 @pytest.mark.parametrize(
     "over",
     [
-        {"exp": int(time.time()) - 10},  # expired
+        {"exp": int(time.time()) - 60},  # expired
+        {"iat": int(time.time()) + 300},  # issued well in the future
         {"aud": "anon"},  # wrong audience
         {"iss": "https://evil.example/auth/v1"},  # another project
         {"role": "anon"},  # anon key session, not a user

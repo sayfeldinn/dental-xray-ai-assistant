@@ -20,6 +20,9 @@ _bearer = HTTPBearer(auto_error=False)
 
 
 DEVELOPER_ROLE = "developer"
+# Our clock may run slightly behind Supabase's; without this a token used right after sign-in looks
+# "issued in the future" and is refused.
+CLOCK_SKEW_SECONDS = 10
 
 
 class AuthenticatedDentist(BaseModel):
@@ -60,6 +63,7 @@ class TokenVerifier:
                 algorithms=["ES256", "RS256", "HS256"],
                 audience="authenticated",
                 issuer=self.issuer,
+                leeway=CLOCK_SKEW_SECONDS,
             )
         except InvalidToken:
             raise
