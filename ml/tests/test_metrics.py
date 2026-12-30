@@ -18,6 +18,7 @@ from metrics import (  # noqa: E402
     iou,
     macro_mean,
     prf,
+    score_match,
     wilson_ci,
 )
 
@@ -57,33 +58,49 @@ def test_wilson_ci_empty():
     assert wilson_ci(0, 0) == (None, None, None)
 
 
-def test_average_precision_known_defect_is_precision():
-    """KNOWN DEFECT (behaviour preserved by this refactor).
-
-    ``average_precision`` divides the running recall by the number of *matched*
-    positives rather than the number of ground-truth instances, so recall always
-    reaches 1.0 and the integral collapses to the precision at the lowest
-    confidence -- i.e. the class's overall precision. This test pins the current
-    behaviour so the refactor stays byte-identical; see the xfail below for what
-    the function should return.
-    """
-    flags = [(0.9, True), (0.8, True), (0.2, False), (0.1, False)]
-    assert average_precision(flags) == pytest.approx(0.5)  # = precision, not AP
-
-
-@pytest.mark.xfail(
-    strict=True,
-    reason="average_precision uses matched positives as the "
-    "recall denominator instead of the GT count",
-)
 def test_average_precision_perfect_ranking():
-    # Two positives ranked above two negatives -> AP must be 1.0.
+    # Two positives ranked above two negatives, every lesion found -> AP 1.0.
     flags = [(0.9, True), (0.8, True), (0.2, False), (0.1, False)]
-    assert average_precision(flags) == pytest.approx(1.0)
+    assert average_precision(flags, n_gt=2) == pytest.approx(1.0)
 
 
-def test_average_precision_all_negatives_is_none():
-    assert average_precision([(0.9, False)]) is None
+def test_average_precision_counts_missed_lesions():
+    # Same detections, but 4 lesions exist: recall stops at 0.5, so AP is 0.5.
+    flags = [(0.9, True), (0.8, True), (0.2, False), (0.1, False)]
+    assert average_precision(flags, n_gt=4) == pytest.approx(0.5)
+
+
+def test_average_precision_uses_the_precision_envelope():
+    # TP, FP, TP over 2 lesions: P/R points (1, .5), (.5, .5), (.667, 1).
+    # Envelope: 1.0 up to recall .5, then .667 -> AP = .5 * 1 + .5 * 2/3.
+    flags = [(0.9, True), (0.8, False), (0.7, True)]
+    assert average_precision(flags, n_gt=2) == pytest.approx(0.5 + 0.5 * 2 / 3)
+
+
+def test_average_precision_order_is_by_confidence_not_input():
+    flags = [(0.1, False), (0.9, True)]
+    assert average_precision(flags, n_gt=1) == pytest.approx(1.0)
+
+
+def test_average_precision_no_detections_is_zero_no_lesions_is_none():
+    assert average_precision([], n_gt=3) == 0.0
+    assert average_precision([(0.9, False)], n_gt=0) is None
+    assert average_precision([(0.9, False)], n_gt=1) == 0.0
+
+
+def test_score_match_lets_the_confident_box_claim_the_lesion():
+    gt = [(0, 0, 10, 10)]
+    # The better-overlapping box is less confident: AP matching gives the lesion
+    # to the confident one and makes the other a duplicate (false positive).
+    pred = [(0, 0, 10, 11), (1, 0, 11, 10)]
+    assert score_match(gt, pred, [0.3, 0.9], 0.5) == [(0, 1)]
+    assert greedy_match(gt, pred, 0.5) == [(0, 0)]
+
+
+def test_score_match_takes_the_best_free_lesion():
+    gt = [(0, 0, 10, 10), (2, 0, 12, 10)]
+    pred = [(2, 0, 12, 10), (0, 0, 10, 10)]
+    assert sorted(score_match(gt, pred, [0.9, 0.8], 0.5)) == [(0, 1), (1, 0)]
 
 
 def test_prf_counts_and_f1():

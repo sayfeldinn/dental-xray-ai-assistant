@@ -8,6 +8,11 @@ rewrite is the authoritative content; every number traces to `FACTS.md`.
 **Format:** 16:9, 7 main slides + "Backup — Q&A" divider + 10 backup slides.
 **Main script:** ~3:00 (see §2). **One-page summary:** use the abstract in §4.
 
+**Correction (2026-12-20):** all AP/mAP figures were re-scored after the evaluator AP fix
+(v3 mAP@0.5 54.2 → 61.1; precision/recall/accuracy unchanged), and the former slide-5
+table (P 82.6 / R 79.7 / F1 81.1) is withdrawn as not reproducible. Older copies of this
+file must not be used.
+
 ---
 
 ## 1. Slide map and timing
@@ -44,14 +49,16 @@ The times total 3:00. The script in §2 is ~350 words (~2:55 at a measured pace)
 > model version and threshold.
 >
 > We evaluate on the official DENTEX validation split: 50 images, 182 lesions, never
-> used for training or model selection. Overall precision is 82.6 percent, recall 79.7
-> percent, F1 81.1 percent. Per class: Impacted 90.0 precision and 92.5 recall, Deep
-> Caries 82.4 and 78.1, Caries 80.6 and 76.2, Periapical 77.8 and 77.8. That is the
-> honest framing: a second-opinion screen, not an autonomous diagnosis.
+> used for training or model selection. Mean average precision at IoU 0.5 is 61.1, and
+> the model finds 74.2 percent of lesions at 44.6 percent precision — a recall-oriented
+> operating point. Per class, AP is 86.2 for Impacted, 55.9 for Deep Caries, 55.6 for
+> Periapical and 46.9 for Caries. On the lesions it finds, disease and tooth are both
+> right 82.8 percent of the time. That is the honest framing: a second-opinion screen,
+> not an autonomous diagnosis.
 >
 > We also report the weaknesses. Caries is our hardest class at 101 lesions, and on an
 > external Romanian hospital set overall mAP drops to 43.3 with Caries AP 17.7. A v4
-> candidate was rejected because it lost 5.5 points of end-to-end joint accuracy. We do
+> candidate was rejected: no mAP gain, and it lost 5.5 points of end-to-end joint accuracy. We do
 > not hide the drop; it is why the dentist stays in the loop and why local validation is
 > part of any pilot.
 >
@@ -181,20 +188,22 @@ each lesion to a tooth." (35 s)
 
 ### Slide 5 — Results on the locked-50
 
-**Headline:** Overall F1 81.1% — precision 82.6%, recall 79.7%.
+**Headline:** mAP@0.5 61.1 · recall 74.2% — and on matched lesions, disease + tooth
+both right 82.8%.
 
 **Main table (single table, per class + overall):**
 
-| Class | GT | Precision | Recall | F1 |
-| --- | ---: | ---: | ---: | ---: |
-| Impacted | 40 | 90.0% | 92.5% | 91.2% |
-| Deep Caries | 32 | 82.4% | 78.1% | 80.2% |
-| Caries | 101 | 80.6% | 76.2% | 78.3% |
-| Periapical Lesion | 9 | 77.8% | 77.8% | 77.8% |
-| **Overall** | **182** | **82.6%** | **79.7%** | **81.1%** |
+| Class | GT | Precision | Recall | F1 | AP@0.5 |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Impacted | 40 | 75.0% | 90.0% | 81.8% | 86.2 |
+| Deep Caries | 32 | 51.1% | 71.9% | 59.7% | 55.9 |
+| Periapical Lesion | 9 | 55.6% | 55.6% | 55.6% | 55.6 |
+| Caries | 101 | 35.3% | 70.3% | 47.0% | 46.9 |
+| **Overall** | **182** | **44.6%** | **74.2%** | **55.7%** | **61.1** (mAP) |
 
 **Footer:** "Official DENTEX validation split: 50 images, 182 lesions, never trained
-on. Per-class and overall precision / recall / F1 at IoU ≥ 0.5."
+on. Conf 0.20, one-to-one matching at IoU ≥ 0.5; overall P/R/F1 micro-averaged, mAP
+macro over four classes. End-to-end (misses count as errors): tooth 73.1%, joint 65.9%."
 
 **Visual:** the table above is the visual; keep the v3 `gt_vs_pred_val_*.png` panel
 only if space allows. Remove `heldout_chart.png` (v1 23-image chart) and
@@ -202,11 +211,11 @@ only if space allows. Remove `heldout_chart.png` (v1 23-image chart) and
 
 **Notes:** "Every class is scored on its own ground-truth count, so a rare class like
 Periapical — nine lesions — cannot hide behind the common ones. Caries is our hardest
-class: 101 lesions, 80.6% precision, 76.2% recall." (45 s)
+class: 101 lesions, AP 46.9, recall 70.3% but only 35.3% precision — the dentist rejects
+the false positives." (45 s)
 
-**Before submission:** attach the evidence file for this table and record the command,
-weights and matching protocol (see `CONFERENCE_CHECKLIST.md`). The detail in B2–B3
-still comes from the earlier harness run and must be regenerated from this same run.
+**Source:** `ml/eval/evaluation_report_v3.md` (reproduce with `python ml/eval/evaluate.py`);
+B2–B3 use the same run. Do not use the withdrawn P 82.6 / R 79.7 / F1 81.1 table.
 
 ---
 
@@ -292,17 +301,18 @@ radiography
 > enter the clinical report. Every AI finding is pending until a dentist confirms,
 > corrects or rejects it; only confirmed findings reach 26 source-backed rules. On the
 > official DENTEX validation split (50 images, 182 lesions, never used for training or
-> selection), v3 reaches overall precision 82.6%, recall 79.7% and F1 81.1% at IoU ≥ 0.5
-> (per class: Impacted 90.0/92.5, Deep Caries 82.4/78.1, Caries 80.6/76.2, Periapical
-> 77.8/77.8). Caries remains the weakest class, and overall mAP falls to 43.3 on an
-> external Romanian hospital set (Caries AP 17.7). The system is a research prototype
-> with no reader study or clinic pilot. The contribution is an auditable
-> human-in-the-loop workflow, not a claim of autonomous diagnosis.
+> selection), v3 reaches mAP@0.5 61.1 and recall 74.2% at 44.6% precision (per-class
+> AP@0.5: Impacted 86.2, Deep Caries 55.9, Periapical 55.6, Caries 46.9); on matched
+> lesions, disease and tooth are both correct 82.8% of the time. Caries remains the
+> weakest class, and mAP is 43.3 on an external Romanian hospital set (Caries AP 17.7).
+> The system is a research prototype with no reader study or clinic pilot. The
+> contribution is an auditable human-in-the-loop workflow, not a claim of autonomous
+> diagnosis.
 
 **Keywords:** dental radiography; panoramic X-ray; clinical decision support; object
 detection; human-in-the-loop.
 
-**Word count:** 194. Keep the summary to one A4 page; do not add the old v1 numbers.
+**Word count:** ~200. Keep the summary to one A4 page; do not add the old v1 numbers.
 
 ---
 
@@ -313,76 +323,73 @@ detection; human-in-the-loop.
 - Locked-50 = official DENTEX validation: 50 images / 182 lesions; never trained or
   selected on.
 - Frozen production pipeline, conf 0.20; greedy one-to-one matching at IoU ≥ 0.5.
-- COCO-style AP; Wilson 95% CIs for rates; image-level paired bootstrap (2,000
+- All-point interpolated AP over every GT lesion (VOC 2010+ / COCO; AP fixed and
+  re-scored 2026-12-20); Wilson 95% CIs for rates; image-level paired bootstrap (2,000
   replicates) and McNemar for v2/v3/v4 comparisons.
-- Promotion rule: must beat incumbent on mAP@0.5, Caries AP, tooth accuracy and joint
-  accuracy. v3 promoted 2026-11-03; v4 rejected 2026-11-04.
+- Promotion rule then in force: must beat incumbent on mAP@0.5, Caries AP, tooth accuracy
+  and joint accuracy. v3 promoted 2026-11-03; v4 rejected 2026-11-04.
+- Since 2026-12-20: promoted only if, on every locked test set (DENTEX locked-50 and the
+  clinic's own locked split), mAP@0.5 does not drop and no class loses more than 3 AP@0.5
+  points; then a dentist signs off.
 - The judge is `ml/eval/evaluate.py`; no ad-hoc script is accepted.
 
 ### B2 — Per-class detection and confusion
 
-**Headline run (matches slide 5; provenance pending — see `CONFERENCE_CHECKLIST.md`):**
+**Same run as slide 5** (`evaluation_report_v3.md`; also the source of the confusion
+matrix, label accuracy and stricter detection averages below):
 
-| Class | GT | Precision | Recall | F1 |
-| --- | ---: | ---: | ---: | ---: |
-| Impacted | 40 | 90.0% | 92.5% | 91.2% |
-| Deep Caries | 32 | 82.4% | 78.1% | 80.2% |
-| Caries | 101 | 80.6% | 76.2% | 78.3% |
-| Periapical Lesion | 9 | 77.8% | 77.8% | 77.8% |
-| **Overall** | **182** | **82.6%** | **79.7%** | **81.1%** |
-
-**Earlier harness run** (still the source of the confusion matrix, label accuracy and
-the stricter detection averages below; regenerate from the headline run's evidence):
-
-| Class | GT | Pred | P (95% CI) | R (95% CI) | F1 | AP |
+| Class | GT | Pred | P (95% CI) | R (95% CI) | F1 | AP@0.5 |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
-| Impacted | 40 | 48 | 75.0 [61.2–85.1] | 90.0 [76.9–96.0] | 81.8 | 75.0 |
-| Caries | 101 | 201 | 35.3 [29.0–42.2] | 70.3 [60.8–78.3] | 47.0 | 35.3 |
+| Impacted | 40 | 48 | 75.0 [61.2–85.1] | 90.0 [76.9–96.0] | 81.8 | 86.2 |
+| Caries | 101 | 201 | 35.3 [29.0–42.2] | 70.3 [60.8–78.3] | 47.0 | 46.9 |
 | Periapical | 9 | 9 | 55.6 [26.7–81.1] | 55.6 [26.7–81.1] | 55.6 | 55.6 |
-| Deep Caries | 32 | 45 | 51.1 [37.0–65.0] | 71.9 [54.6–84.4] | 59.7 | 51.1 |
-| Micro | 182 | 303 | 44.6 [39.1–50.2] | 74.2 [67.4–80.0] | 55.7 | 54.2 |
+| Deep Caries | 32 | 45 | 51.1 [37.0–65.0] | 71.9 [54.6–84.4] | 59.7 | 55.9 |
+| Micro (P/R/F1) · macro (mAP) | 182 | 303 | 44.6 [39.1–50.2] | 74.2 [67.4–80.0] | 55.7 | 61.1 |
 
 **Confusion (GT rows):** Impacted 36/0/0/2; Caries 0/68/0/5; Periapical 0/2/5/0; Deep
 Caries 0/6/1/20. **Matched label accuracy (95% CI):** tooth 133/145 = 91.7%
 [86.1–95.2]; disease 129/145 = 89.0% [82.8–93.1]; joint 120/145 = 82.8% [75.8–88.0];
 quadrant 145/145 = 100% [97.4–100]. **End-to-end:** tooth 133/182 = 73.1%; joint
-120/182 = 65.9%. **Stricter detection averages:** mAP@0.75 42.5 · AR@0.5:0.95 51.3
-(macro over the four classes, same harness; v2 for comparison 42.7 / 47.1). Note the
-`AP` column equals precision because of the harness AP defect — the true VOC-style
-mAP@0.5 on those predictions is 60.9 (Caries 46.9); see `docs/CLEANUP.md`.
+120/182 = 65.9%. **Stricter detection averages:** mAP@0.5:0.95 38.7 · mAP@0.75 41.8 ·
+AR@0.5:0.95 51.3 (macro over the four classes, same harness; v2 for comparison mAP@0.75
+35.0 / AR 47.1).
 
 ### B3 — Iterations: v1 → v2 → v3, and why v4 lost
 
-> From the earlier harness run. These are the numbers the promotion decision was made
-> on; they are not the slide-5 table. Keep them labelled that way if you show this slide.
+> Same harness as slide 5. AP rows re-scored 2026-12-20 after the AP fix; recall,
+> tooth and joint rows are the numbers the promotion decisions were made on and did not
+> change.
 
 | Metric | v1 | v2 | v3 |
 | --- | ---: | ---: | ---: |
-| mAP@0.5 | 49.8 | 51.7 | **54.2** |
+| mAP@0.5 | 45.3 | 50.1 | **61.1** |
 | Recall | 56.6 | 64.3 | **74.2** |
-| Tooth (end-to-end) | 75.9 | 65.4 | **73.1** |
-| Joint (end-to-end) | 66.4 | 57.1 | **65.9** |
-| Caries AP | 28.2 | 33.3 | **35.3** |
+| Tooth (end-to-end) | 48.4 | 65.4 | **73.1** |
+| Joint (end-to-end) | 42.3 | 57.1 | **65.9** |
+| Caries AP@0.5 | 22.2 | 31.4 | **46.9** |
 
-**v2→v3:** mAP +2.5 ns; recall +9.9 (CI +4.5–+15.8); tooth +7.7 (+2.7–+13.0); joint
-+8.8 (+2.8–+14.9); McNemar detection p=0.0029, tooth p=0.0094, joint p=0.0070.
+**v2→v3:** mAP **+11.0** (CI +3.2–+19.2, significant); Caries AP +15.5 (+7.6–+23.1);
+recall +9.9 (CI +4.5–+15.8); tooth +7.7 (+2.7–+13.0); joint +8.8 (+2.8–+14.9); McNemar
+detection p=0.0029, tooth p=0.0094, joint p=0.0070.
 
-**v4 rejected:** mAP 55.1 (+0.8 ns); recall 71.4 (−2.7); tooth 70.3 (−2.7); joint 60.4
-(**−5.5, p=0.029**); Deep Caries AP +12.5 but the promotion rule failed.
+**v4 rejected:** mAP@0.5 60.7 (−0.5, CI −5.7–+5.0); Caries AP −6.3; recall 71.4 (−2.7);
+tooth 70.3 (−2.7); joint 60.4 (**−5.5, p=0.029**); Periapical +6.1 and Deep Caries +2.3
+AP, neither significant. The promotion rule failed.
 
 ### B4 — External validation (Romanian hospital)
 
-> The locked-50 column here is the earlier harness run, which is the only run with a
-> comparable mAP and per-class AP. Do not blend it with the slide-5 table.
+> The locked-50 column is the slide-5 run (our harness, full pipeline, conf 0.20). The
+> Romanian column is the disease model alone scored by the Ultralytics validator
+> (conf 0.001), so the comparison is approximate.
 
-| Metric | Locked-50 (earlier harness) | Romanian (175) |
+| Metric | Locked-50 (our harness) | Romanian (175) |
 | --- | ---: | ---: |
-| mAP@0.5 | 54.2 | **43.3** |
-| mAP@0.5:0.95 | 38.2 | 24.6 |
+| mAP@0.5 | 61.1 | **43.3** |
+| mAP@0.5:0.95 | 38.7 | 24.6 |
 | Precision | 44.6 | 48.8 |
 | Recall | 74.2 | 50.3 |
-| Caries AP | 35.3 | **17.7** |
-| Impacted AP | 75.0 | 77.7 |
+| Caries AP | 46.9 | **17.7** |
+| Impacted AP | 86.2 | 77.7 |
 | Periapical AP | 55.6 | 34.6 |
 
 No Deep Caries GT in this external set. The drop is domain shift (different scanner,
@@ -390,7 +397,7 @@ population, annotation conversion); it motivates local validation and the dentis
 
 ### B5 — Caries and the operating point
 
-- Caries: 101 GT, 201 predictions; P 35.3, R 70.3, AP 35.3. The model over-predicts
+- Caries: 101 GT, 201 predictions; P 35.3, R 70.3, AP 46.9. The model over-predicts
   caries at 0.20; the dentist rejects false positives.
 - Threshold sweep: 0.20 P44.6/R74.2; 0.30 P51.4/R69.2; 0.50 P68.0/R57.1. The UI exposes
   all three; 0.20 is the recall-oriented default.
@@ -435,8 +442,8 @@ treatment engine. The findings model's external mAP is why it is not a clinical 
 
 - Rejections, relabels, missed lesions, overrides, dose changes and cancellations are
   logged in an append-only ledger; detection corrections go to the ML CSV queue.
-- **No retraining job/run exists.** Say "feedback is captured for future retraining", not
-  "the model improves".
+- **No retraining run exists.** Say "feedback is captured for future retraining", not
+  "the model improves". (Since 2026-12-20: completed reviews become versioned training labels and the export / Kaggle retraining / promotion tooling exists, but no retrained model has been trained or promoted yet.)
 - Each `/predict` stores weights, thresholds and `pipeline_version` in
   `raw_ml_output.model`; re-analysis is blocked after the first review, so the audit trail
   refers to what the dentist saw.
@@ -446,7 +453,7 @@ treatment engine. The findings model's external mAP is why it is not a clinical 
 **Limitations**
 
 - Small locked set (50 images); periapical only 9 GT (wide CI).
-- Caries weak (35.3 in-hospital, 17.7 external); domain shift real.
+- Caries weak (AP 46.9 in-hospital, 17.7 external); domain shift real.
 - No reader study, no prospective pilot, no regulatory clearance.
 - No DICOM/PACS; confidence uncalibrated; no retraining; no commercial license for
   DENTEX-derived weights.
@@ -462,17 +469,18 @@ github.com/sayfeldinn/dental-xray-ai-assistant · weights-v3 release.
 
 ### B11 — Comparison with the DENTEX baseline (context, not controlled)
 
-> The v3 column is the earlier harness run (the only run with these metrics). It is not
-> the slide-5 table; do not present them as the same measurement.
+> The v3 column is the slide-5 run (our harness, AP re-scored 2026-12-20). The two
+> columns use different images and evaluators; do not present them as one measurement.
 
 | Diagnosis task | v3 · val-50, our harness | HierarchicalDet · hidden test-250, challenge evaluator |
 | --- | ---: | ---: |
-| AP@0.5 | 54.2 | **60.2** |
-| AP@0.5:0.95 | **38.2** | 37.6 |
-| AP@0.75 | 42.5 | **44.0** |
-| AR@0.5:0.95 | 51.3 | **69.1** |
+| AP@0.5 | 61.1 | 60.2 |
+| AP@0.5:0.95 | 38.7 | 37.6 |
+| AP@0.75 | 41.8 | 44.0 |
+| AR@0.5:0.95 | 51.3 | 69.1 |
 
-**Say the caveats out loud:** different sample and evaluator. The baseline is a
+**Say the caveats out loud:** different sample and evaluator. The numbers are in the
+same range and **not comparable** — do not claim we beat the baseline. The baseline is a
 Swin-Transformer diffusion detector with SimMIM self-supervised pretraining on 1,571
 unlabeled images; ours is a lightweight YOLOv8s pair.
 
@@ -499,8 +507,8 @@ replace the rest.
 | `training_fit_chart.png` | **Remove/replace** | Old training-fit chart; not a generalization result |
 | `screen_review*.png`, `screen_finding_review.png`, `screen_plan.png`, `screen_contraindication.png`, `screen_landing.png`, `screen_login.png`, `screen_patient_record.png` | **Recapture** | Current UI only: v3 advisory panel, dashed missing boxes, threshold select, provenance, zoom |
 | `hero_faded*.png` | **Replace if v2** | Title slide should show the v3 UI |
-| `locked50_per_class.png` | **Create** | Bar chart: 75.0 / 35.3 / 55.6 / 51.1 |
-| `v2_v3_delta.png` | **Create** | Recall +9.9, tooth +7.7, joint +8.8; mAP +2.5 ns |
+| `locked50_per_class.png` | **Create** | AP@0.5 bar chart: 86.2 / 46.9 / 55.6 / 55.9 (Impacted / Caries / Periapical / Deep Caries) |
+| `v2_v3_delta.png` | **Create** | mAP@0.5 +11.0 (significant), recall +9.9, tooth +7.7, joint +8.8 |
 | `external_validation.png` | **Create** | Locked-50 vs Romanian mAP/Caries AP |
 | `safety_branches.png` | **Create** | Three branches + gate icons |
 

@@ -22,40 +22,35 @@ panoramic X-ray (1024 px)
   └─ 11-class findings detector (advisory) → fillings, crowns, root canals, …; never enters the report
 ```
 
-**Headline results** (presenter's run; provenance pending — see
-`submission/CONFERENCE_CHECKLIST.md` blocker 0):
-
-| Class | GT | Precision | Recall | F1 |
-| --- | ---: | ---: | ---: | ---: |
-| Impacted | 40 | 90.0% | 92.5% | 91.2% |
-| Deep Caries | 32 | 82.4% | 78.1% | 80.2% |
-| Caries | 101 | 80.6% | 76.2% | 78.3% |
-| Periapical Lesion | 9 | 77.8% | 77.8% | 77.8% |
-| **Overall** | **182** | **82.6%** | **79.7%** | **81.1%** |
-
-**Reproducible harness run** — the official DENTEX validation split (50 images, 182
-lesions), never used for training or model selection; confidence threshold 0.20:
+**Results** on the official DENTEX validation split (50 images, 182 lesions), never used
+for training or model selection; confidence threshold 0.20:
 
 | Metric | v3 |
 | --- | ---: |
-| mAP@0.5 | **54.2** |
-| mAP@0.5:0.95 | **38.2** |
+| mAP@0.5 | **61.1** |
+| mAP@0.5:0.95 | **38.7** |
 | Precision | **44.6** (95% CI 39.1–50.2) |
 | Recall | **74.2** (95% CI 67.4–80.0) |
-| AP@0.5 — Impacted | 75.0 |
-| AP@0.5 — Caries | 35.3 |
+| AP@0.5 — Impacted | 86.2 |
+| AP@0.5 — Caries | 46.9 |
 | AP@0.5 — Periapical Lesion | 55.6 |
-| AP@0.5 — Deep Caries | 51.1 |
+| AP@0.5 — Deep Caries | 55.9 |
 
 On the 145 lesions the model matched, label accuracy is **91.7% tooth**, **89.0%
 disease**, **100% quadrant**, **82.8% joint**. Counting missed lesions end-to-end,
 tooth accuracy is **73.1%** and joint accuracy **65.9%**. On an external Romanian
-hospital set (175 images) mAP@0.5 is **43.3** and Caries AP **17.7** — a real
-domain-shift drop that we report rather than hide.
+hospital set (175 images, disease model alone) mAP@0.5 is **43.3** and Caries AP
+**17.7** — a real domain-shift drop that we report rather than hide.
 
-v3 improves on v2 on recall (+9.9 pp), end-to-end tooth (+7.7 pp) and joint (+8.8 pp),
-all statistically significant. A v4 candidate was **rejected** because it lost 5.5 pp
-of end-to-end joint accuracy (p = 0.029). Full report:
+v3 improves on v2 on mAP@0.5 (+11.0 pp), Caries AP (+15.5 pp), recall (+9.9 pp),
+end-to-end tooth (+7.7 pp) and joint (+8.8 pp), all statistically significant. A v4
+candidate was **rejected**: no mAP gain (−0.5 pp) and 5.5 pp less end-to-end joint
+accuracy (p = 0.029).
+
+These AP figures were corrected on 2026-12-20: earlier versions quoted mAP@0.5 54.2 from
+a harness defect that returned class precision, and a headline P 82.6 / R 79.7 / F1 81.1
+table that could not be reproduced and is withdrawn. See [`MODEL_CARD.md`](MODEL_CARD.md).
+Full report:
 [`ml/eval/evaluation_report_v3.md`](ml/eval/evaluation_report_v3.md).
 
 ## Locked stack

@@ -109,3 +109,8 @@ it returns the class precision. The reported `mAP@0.5 = 54.2` is therefore mean
 per-class precision; the true VOC-style value on the same predictions is 60.9.
 That is a metric bug, not a refactor artefact, and it is left for a separate,
 explicit decision because fixing it moves every published number.
+
+**Fixed 2026-12-20.** AP now divides by the ground-truth count, integrates the
+precision envelope, and matches detections in descending confidence (COCO). v3
+re-scores to mAP@0.5 61.1 (60.9 above used IoU-ordered matching); every report and
+doc was updated.

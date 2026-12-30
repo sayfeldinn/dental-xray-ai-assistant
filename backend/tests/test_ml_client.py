@@ -52,8 +52,7 @@ async def test_every_call_carries_an_identity_token_for_the_ml_service():
     client = DentexClient(base_url=ML_URL, auth=True, token_fetcher=fetch, transport=transport)
     await client.health_check()
     await client.analyze_scan(b"img", "x.png", 0.2)
-    await client.submit_feedback("scan", 3, 6, "Caries", False, "Deep Caries")
-    assert [r.headers["authorization"] for r in seen] == ["Bearer tok-1"] * 3
+    assert [r.headers["authorization"] for r in seen] == ["Bearer tok-1"] * 2
     assert calls == [ML_URL]  # audience = the service URL, fetched once and reused
 
 

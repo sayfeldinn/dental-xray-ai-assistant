@@ -67,6 +67,7 @@ from metrics import (  # noqa: E402
     greedy_match,
     macro_mean,
     prf,
+    score_match,
     wilson_ci,
 )
 
@@ -289,8 +290,11 @@ def collect_stats(cache, gt, sweep):
             for cid, cname in enumerate(DISEASE_NAMES):
                 g_idx = [i for i, g in enumerate(gts) if g["disease_id"] == cid]
                 p_idx = [i for i, p in enumerate(preds) if p["disease_id"] == cid]
-                matches = greedy_match(
-                    [gt_boxes[i] for i in g_idx], [pred_boxes[i] for i in p_idx], t
+                matches = score_match(
+                    [gt_boxes[i] for i in g_idx],
+                    [pred_boxes[i] for i in p_idx],
+                    [preds[i]["disease_confidence"] for i in p_idx],
+                    t,
                 )
                 matched_p = {pi for _, pi in matches}
                 for _, pi in matches:
@@ -365,19 +369,20 @@ def detection_metrics(stats):
     per_class_counts = stats["per_class_counts"]
     ap_flags = stats["ap_flags"]
 
-    ap50 = {c: average_precision(ap_flags[IOU_MATCH][c]) for c in DISEASE_NAMES}
+    n_gt = stats["gt_per_class"]
+    ap50 = {c: average_precision(ap_flags[IOU_MATCH][c], n_gt[c]) for c in DISEASE_NAMES}
     ap_per_class = {c: {"AP50": ap50[c]} for c in DISEASE_NAMES}
     mAP50 = macro_mean(ap50.values())
 
     per_threshold = []
     for t in IOU_SWEEP:
-        per = [average_precision(ap_flags[t][c]) for c in DISEASE_NAMES]
+        per = [average_precision(ap_flags[t][c], n_gt[c]) for c in DISEASE_NAMES]
         mean = macro_mean(per)
         if mean is not None:
             per_threshold.append(mean)
     mAP50_95 = macro_mean(per_threshold)
 
-    per_class_ap75 = {c: average_precision(ap_flags[0.75][c]) for c in DISEASE_NAMES}
+    per_class_ap75 = {c: average_precision(ap_flags[0.75][c], n_gt[c]) for c in DISEASE_NAMES}
     for c in DISEASE_NAMES:
         ap_per_class[c]["AP75"] = per_class_ap75[c]
     mAP75 = macro_mean(per_class_ap75.values())
@@ -385,11 +390,9 @@ def detection_metrics(stats):
     # AR@0.5:0.95 = mean per-class recall across the ten IoU thresholds
     ar_per_class = {}
     for c in DISEASE_NAMES:
-        n_gt = stats["gt_per_class"][c]
-        recalls = [
-            sum(1 for _, is_tp in ap_flags[t][c] if is_tp) / n_gt for t in IOU_SWEEP if n_gt
-        ]
-        ar_per_class[c] = macro_mean(recalls) if n_gt else None
+        n = n_gt[c]
+        recalls = [sum(1 for _, is_tp in ap_flags[t][c] if is_tp) / n for t in IOU_SWEEP if n]
+        ar_per_class[c] = macro_mean(recalls) if n else None
     AR50_95 = macro_mean(ar_per_class.values())
 
     return {
@@ -479,8 +482,8 @@ def evaluate(cache, gt, sweep=DEFAULT_SWEEP):
             "protocol": {
                 "iou_match": IOU_MATCH,
                 "disease_conf": 0.20,
-                "matching": "greedy one-to-one by descending IoU",
-                "ap": "all-point interpolated (COCO-style)",
+                "matching": "greedy one-to-one by descending IoU (counts, accuracy)",
+                "ap": "all-point interpolated; matched by descending confidence; recall over all GT",
             },
         },
         "detection_per_class": detection["per_class"],
@@ -552,6 +555,10 @@ def render_report(results):
         "`AP@0.75` and `AR@0.5:0.95` are macro averages over the four disease classes; "
         "AR is the mean per-class recall across the ten IoU thresholds (COCO-style), "
         "computed on the detections the pipeline returns at conf ≥ 0.20.",
+        "",
+        "AP is all-point interpolated (VOC 2010+ / COCO): detections are matched in "
+        "descending confidence and recall is divided by every ground-truth lesion. "
+        "Reports made before 2026-12-20 used a defective AP that equalled the class precision.",
         "",
         "## 2. Label accuracy on matched lesions (IoU ≥ 0.5, any label)",
         "",

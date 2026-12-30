@@ -21,6 +21,11 @@ from pathlib import Path
 REPO = Path(__file__).resolve().parent.parent
 KAGGLE = os.environ.get("KAGGLE_BIN", "kaggle")
 STAGE = Path(os.environ.get("KAGGLE_STAGE", "/tmp/opencode/kaggle_push"))
+# The retraining kernel can run under any Kaggle account: KAGGLE_USER=<your username>.
+OWNER = os.environ.get("KAGGLE_USER", "sayfeldin")
+# Private wheels dataset (ultralytics + yolov8s.pt). Without it the notebook installs from
+# PyPI, which needs internet (a phone-verified account). Set KAGGLE_WHEELS="" to skip it.
+WHEELS = os.environ.get("KAGGLE_WHEELS", "sayfeldin/dentalai-ml-wheels" if OWNER == "sayfeldin" else "")
 
 NOTEBOOKS = {
     "tooth": {
@@ -81,6 +86,19 @@ NOTEBOOKS = {
         "internet": True,
         "datasets": ["truthisneverlinear/dentex-challenge-2023", "sayfeldin/dentalai-ml-wheels"],
         "kernel_sources": ["sayfeldin/dentalai-tooth-detector"],
+    },
+    "retrain": {
+        "file": "15_retrain_with_clinic_labels.ipynb",
+        "id": f"{OWNER}/dentalai-retrain-clinic",
+        "title": "DentalAI Retrain With Clinic Labels",
+        # OralXrays comes from HuggingFace at train time
+        "internet": True,
+        "datasets": [
+            "truthisneverlinear/dentex-challenge-2023",
+            *([WHEELS] if WHEELS else []),
+            # private; uploaded by notebooks/upload_clinic_export.py
+            os.environ.get("KAGGLE_CLINIC_DATASET", f"{OWNER}/dentalai-clinic-labels"),
+        ],
     },
 }
 

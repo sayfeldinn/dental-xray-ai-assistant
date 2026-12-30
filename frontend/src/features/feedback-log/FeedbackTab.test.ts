@@ -21,3 +21,16 @@ test("a rejection shows the disease removed", () => {
   expect(describeChange(log({ tooth_fdi: "36", disease: "Caries" }, { tooth_fdi: "36", disease: null, review_status: "rejected" })))
     .toEqual([{ field: "Disease", ai: "Caries", dentist: "—" }]);
 });
+
+test("a renumbered tooth and a moved box are shown", () => {
+  const ai = { tooth_fdi: "36", disease: "Caries", box: [10, 10, 50, 50] };
+  expect(describeChange(log(ai, { tooth_fdi: "37", disease: "Caries", box: [12, 10, 52, 50], review_status: "modified" })))
+    .toEqual([{ field: "Tooth", ai: "36", dentist: "37" }, { field: "Box", ai: "AI box", dentist: "moved" }]);
+  // Confirming as-is repeats the AI's box and tooth: nothing to show.
+  expect(describeChange(log(ai, { tooth_fdi: "36", disease: "Deep Caries", box: [10, 10, 50, 50] })).map((c) => c.field)).toEqual(["Disease"]);
+});
+
+test("a drawn missed finding shows the box as drawn", () => {
+  expect(describeChange(log({ tooth_fdi: "46", disease: null, detected: false }, { tooth_fdi: "46", disease: "Caries", box: [1, 2, 30, 40] })))
+    .toEqual([{ field: "Disease", ai: "—", dentist: "Caries" }, { field: "Box", ai: "—", dentist: "drawn" }]);
+});

@@ -71,19 +71,46 @@ def fmt_pct(x):
     return "-" if x is None else f"{100 * x:.1f}%"
 
 
-def average_precision(scored_flags):
+def score_match(gt_boxes, pred_boxes, pred_scores, iou_thresh):
+    """VOC / COCO matching for AP. Returns a list of ``(gt_idx, pred_idx)``.
+
+    Predictions are taken in descending confidence; each claims the still-unmatched
+    ground truth it overlaps most (IoU >= ``iou_thresh``). A lower-scored duplicate
+    of an already-claimed lesion is a false positive. This is the order AP assumes;
+    ``greedy_match`` (best IoU first) is for counts at a fixed operating point.
+    """
+    order = sorted(range(len(pred_boxes)), key=lambda i: (-pred_scores[i], i))
+    used, matches = set(), []
+    for pi in order:
+        best_gi, best_iou = None, -1.0
+        for gi, gb in enumerate(gt_boxes):
+            if gi in used:
+                continue
+            score = iou(gb, pred_boxes[pi])
+            if score >= iou_thresh and score > best_iou:
+                best_gi, best_iou = gi, score
+        if best_gi is not None:
+            used.add(best_gi)
+            matches.append((best_gi, pi))
+    return matches
+
+
+def average_precision(scored_flags, n_gt):
     """All-point interpolated AP (VOC 2010+ / COCO style).
 
     ``scored_flags`` is a list of ``(confidence, is_true_positive)`` across the
-    dataset; it is sorted by confidence descending internally.
+    dataset (matched with ``score_match``); ``n_gt`` is the number of ground-truth
+    instances of the class, so lesions never detected lower the recall. Returns
+    ``None`` when the class has no ground truth.
+
+    History: until 2026-12 this divided recall by the number of *matched*
+    positives and integrated only the last point, so it returned the class's
+    precision at the lowest confidence. Numbers published before then
+    (e.g. "mAP@0.5 54.2") came from that defect.
     """
-    if not scored_flags:
+    if n_gt <= 0:
         return None
     ranked = sorted(scored_flags, key=lambda t: -t[0])
-    n_pos = sum(1 for _, tp in ranked if tp)
-    if n_pos == 0:
-        return None
-
     tp_cum = fp_cum = 0
     precisions, recalls = [], []
     for _, tp in ranked:
@@ -92,13 +119,16 @@ def average_precision(scored_flags):
         else:
             fp_cum += 1
         precisions.append(tp_cum / (tp_cum + fp_cum))
-        recalls.append(tp_cum / n_pos)
+        recalls.append(tp_cum / n_gt)
 
-    # monotone precision envelope, integrated over recall
+    # monotone precision envelope (best precision at this recall or beyond)
+    for i in range(len(precisions) - 2, -1, -1):
+        precisions[i] = max(precisions[i], precisions[i + 1])
+
+    # integrate the envelope over recall
     ap = 0.0
     prev_r = 0.0
-    for i in range(len(ranked) - 1, -1, -1):
-        r, p = recalls[i], precisions[i]
+    for r, p in zip(recalls, precisions, strict=True):
         if r > prev_r:
             ap += (r - prev_r) * p
             prev_r = r
@@ -135,6 +165,7 @@ __all__ = [
     "wilson_ci",
     "fmt_pct",
     "average_precision",
+    "score_match",
     "prf",
     "macro_mean",
 ]

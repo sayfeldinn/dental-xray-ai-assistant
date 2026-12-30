@@ -1,0 +1,7 @@
+# Local training on Apple Silicon (MPS). Same torch / ultralytics versions as the ML service.
+#   uv venv ml/.venv-train --python 3.12 && uv pip install --python ml/.venv-train/bin/python -r ml/training/requirements-mac.txt
+torch==2.14.1
+torchvision==0.29.1
+ultralytics==8.4.174
+requests
+Pillow

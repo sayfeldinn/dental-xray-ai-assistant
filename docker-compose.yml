@@ -8,8 +8,6 @@ services:
       context: ./ml
       dockerfile: ../deploy/ml.Dockerfile
     ports: ["8001:8001"]
-    volumes:
-      - ml-feedback:/srv/dentex/feedback      # dentist corrections queued for retraining
     restart: unless-stopped
 
   backend:
@@ -34,6 +32,3 @@ services:
     ports: ["8080:80"]
     depends_on: [backend]
     restart: unless-stopped
-
-volumes:
-  ml-feedback:

@@ -4,9 +4,12 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "../../lib/api";
 import { dateTime } from "../../lib/format";
 import { Button, Card, Empty, ErrorNote, Spinner } from "../../components/common/ui";
-import { XrayViewer } from "./XrayViewer";
+import { XrayViewer, type DraftBox } from "./XrayViewer";
 import { FindingCard } from "./FindingCard";
 import { MissedFindingForm } from "./MissedFindingForm";
+import { ReviewBar } from "./ReviewBar";
+import { FINDING_KINDS, PANORAMIC_KINDS, diseaseKind } from "../../lib/findingStyle";
+import { effective } from "../../lib/types";
 import { PlanTab } from "../treatment-plan/PlanTab";
 import { FeedbackTab } from "../feedback-log/FeedbackTab";
 
@@ -20,6 +23,9 @@ export function ScanPage() {
   const [tab, setTab] = useState<Tab>("findings");
   const [selected, setSelected] = useState<string | null>(null);
   const [reanalyzeConfidence, setReanalyzeConfidence] = useState(0.2);
+  // The one box being drawn (new finding) or corrected (existing finding) on the radiograph.
+  const [draft, setDraft] = useState<DraftBox | null>(null);
+  const setDraftBox = (box: number[]) => setDraft((d) => (d ? { ...d, box } : d));
   const scan = useQuery({ queryKey: ["scan", scanId], queryFn: () => api.getScan(scanId) });
   const findings = useQuery({ queryKey: ["findings", scanId], queryFn: () => api.listFindings(scanId) });
   const patient = useQuery({ queryKey: ["patient", scan.data?.patient_id], queryFn: () => api.getPatient(scan.data!.patient_id), enabled: !!scan.data });
@@ -38,7 +44,7 @@ export function ScanPage() {
   const s = scan.data!;
   // Stable order (by tooth, then confidence) so cards don't jump when a review refetches the list.
   const list = [...(findings.data?.findings ?? [])].sort(
-    (a, b) => a.tooth_fdi.localeCompare(b.tooth_fdi) || b.disease_confidence - a.disease_confidence);
+    (a, b) => effective(a).tooth_fdi.localeCompare(effective(b).tooth_fdi) || (b.disease_confidence ?? 1) - (a.disease_confidence ?? 1));
   const pending = list.filter((f) => f.review_status === "pending").length;
   // Advisory layers are stored in raw_ml_output; they never enter the clinical report.
   const raw = s.raw_ml_output ?? {};
@@ -108,8 +114,9 @@ export function ScanPage() {
         <div className="grid gap-4 lg:grid-cols-5">
           {/* Pinned on wide screens: selecting a box scrolls the card list, and the X-ray must stay in view. */}
           <div className="space-y-3 lg:sticky lg:top-24 lg:col-span-3 lg:max-h-[calc(100vh-7rem)] lg:self-start lg:overflow-y-auto">
-            <XrayViewer src={s.image_url} width={s.image_width} height={s.image_height} findings={list} missing={missing} selectedId={selected} onSelect={selectFinding} />
-            <p className="text-xs text-slate-500">Boxes: <span className="text-amber-600">pending</span> · <span className="text-emerald-600">confirmed</span> · <span className="text-sky-600">modified</span> · <span className="text-slate-400">rejected</span> · <span className="text-sky-500">missing (dashed, advisory)</span>. Click a box to select its finding.</p>
+            <XrayViewer src={s.image_url} width={s.image_width} height={s.image_height} findings={list} missing={missing} selectedId={selected} onSelect={selectFinding}
+              draft={draft} onDraftChange={setDraftBox} />
+            <Legend />
             {s.ai_report && (
               <Card className="p-3">
                 <details>
@@ -182,23 +189,44 @@ export function ScanPage() {
             )}
           </div>
           <div className="space-y-3 lg:col-span-2">
-            <h2 className="font-semibold">AI findings ({list.length})</h2>
+            <ReviewBar scanId={s.id} pending={pending} />
+            <h2 className="font-semibold">Findings ({list.length})</h2>
             {findings.isLoading && <Spinner />}
             <ErrorNote error={findings.error} />
             {!findings.isLoading && list.length === 0 && <Empty>The AI flagged nothing on this scan.</Empty>}
             <ul className="space-y-2">
               {list.map((f) => (
                 <li key={f.id} id={`finding-${f.id}`}>
-                  <FindingCard finding={f} selected={f.id === selected} onSelect={() => setSelected(f.id)} />
+                  <FindingCard finding={f} selected={f.id === selected} onSelect={() => setSelected(f.id)}
+                    draftBox={draft?.findingId === f.id ? draft.box : null}
+                    onAdjustBox={(box) => { setSelected(f.id); setDraft({ box, findingId: f.id, color: diseaseKind(effective(f).disease).color }); }}
+                    onStopAdjusting={() => setDraft((d) => (d?.findingId === f.id ? null : d))} />
                 </li>
               ))}
             </ul>
-            <MissedFindingForm scanId={s.id} />
+            <MissedFindingForm scanId={s.id} drawing={!!draft && !draft.findingId} box={draft && !draft.findingId ? draft.box : null}
+              onStart={() => setDraft({ box: null, color: "#ffffff" })} onFinish={() => setDraft(null)} />
           </div>
         </div>
       )}
       {tab === "plan" && <PlanTab scanId={s.id} patientId={s.patient_id} findings={list} pendingCount={pending} />}
       {tab === "feedback" && <FeedbackTab scanId={s.id} />}
+    </div>
+  );
+}
+
+/** The colour key, always visible: the colour is the kind of finding, the line is how far its review has come. */
+function Legend() {
+  return (
+    <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-slate-600" aria-label="Box colour key">
+      {PANORAMIC_KINDS.map((k) => (
+        <span key={k} className="inline-flex items-center gap-1">
+          <span className="inline-block h-2.5 w-4 rounded-sm" style={{ background: FINDING_KINDS[k].color }} />
+          {FINDING_KINDS[k].label} <span className="text-slate-400">({FINDING_KINDS[k].code})</span>
+        </span>
+      ))}
+      <span className="text-slate-300">|</span>
+      <span>dashed = waiting for review · solid = agreed · faded dots = rejected · grey = missing tooth (advisory)</span>
     </div>
   );
 }

@@ -18,7 +18,6 @@ RUN pip install --no-cache-dir -r service/requirements.txt
 COPY pipeline/ pipeline/
 COPY weights/ weights/
 COPY service/app.py service/app.py
-RUN mkdir -p feedback
 
 WORKDIR /srv/dentex/service
 EXPOSE 8001

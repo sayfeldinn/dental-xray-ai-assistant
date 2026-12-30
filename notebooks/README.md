@@ -36,6 +36,7 @@ This replaces v1's quadrant coordinator + random-forest tooth assignment.
 | 12 | `12_cross_hospital.ipynb` | local | Romanian external split: disease + findings transfer |
 | 13 | `13_train_caries_verifier.ipynb` | Kaggle GPU | caries tooth-crop verifier (optional, not promoted) |
 | 14 | `14_train_missing_teeth.ipynb` | Kaggle GPU | missing-teeth gap-vs-tooth classifier |
+| 15 | `15_retrain_with_clinic_labels.ipynb` | Kaggle GPU | v3 recipe + the dentists' reviewed scans (`upload_clinic_export.py`, `fetch_retrain.sh`; see `docs/ML_MODEL_SWITCH_GUIDE.md`) |
 
 `dentex_data.py` is dependency-free, so notebooks 02 and 03/04 produce
 **identical splits** from the same seed. The notebooks assert the expected
@@ -104,13 +105,15 @@ are position-dependent, so mirroring would silently swap quadrants.
 
 | Metric | v1 | v2 | v3 (current) |
 |---|---|---|---|
-| mAP@0.5 | 49.8% | 51.7% | **54.2%** |
+| mAP@0.5 | 45.3% | 50.1% | **61.1%** |
 | Precision / Recall | 40.9% / 56.6% | 43.0% / 64.3% | **44.6% / 74.2%** |
 | Disease accuracy | 83.6% | 87.7% | **89.0%** |
 | Tooth accuracy | 75.9% | 91.5% | **91.7%** |
 | Joint accuracy | 66.4% | 80.0% | **82.8%** |
-| Caries AP@0.5 | 28.2% | 33.3% | **35.3%** |
-| Periapical AP@0.5 | 42.9% | 37.5% | **55.6%** |
+| Caries AP@0.5 | 22.2% | 31.4% | **46.9%** |
+| Periapical AP@0.5 | 33.3% | 58.1% | **55.6%** |
+
+AP re-scored 2026-12-20 with the corrected harness (it used to return class precision).
 
 ## Findings detector (advisory, not part of the locked-50 judge)
 

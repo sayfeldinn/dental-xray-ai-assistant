@@ -1,23 +1,17 @@
-import csv
 import io
 import logging
 import os
 import sys
-from datetime import datetime
 
 import numpy as np
 import uvicorn
 from fastapi import FastAPI, File, HTTPException, Query, UploadFile
 from fastapi.responses import JSONResponse
 from PIL import Image
-from pydantic import BaseModel
 
 # Setup paths
 BASE_DIR = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
 PIPELINE_DIR = os.path.join(BASE_DIR, "pipeline")
-FEEDBACK_DIR = os.path.join(BASE_DIR, "feedback")
-# Gitignored runtime output, so a fresh checkout has no folder and the CSV writes would fail.
-os.makedirs(FEEDBACK_DIR, exist_ok=True)
 sys.path.append(PIPELINE_DIR)
 
 logger = logging.getLogger("dentalai.ml")
@@ -51,28 +45,10 @@ def weights_status():
 
 
 app = FastAPI(
-    title="DENTEX Week 3 API (AI Report & Feedback)",
-    description="API for running the dental model, generating clinical reports, and collecting dentist feedback.",
+    title="DENTEX Week 3 API (AI Report)",
+    description="API for running the dental model and generating clinical reports. Dentist corrections are stored by the backend, not here.",
     version="4.0.0",
 )
-
-
-# --- Models for Feedback API ---
-class FindingFeedback(BaseModel):
-    image_id: str
-    quadrant: int
-    tooth: int
-    original_disease: str
-    is_correct: bool
-    corrected_disease: str | None = None
-    notes: str | None = None
-
-
-class ReportFeedback(BaseModel):
-    image_id: str
-    report_accepted: bool
-    edited_report_text: str | None = None
-    dentist_comments: str | None = None
 
 
 # --- Report Generator ---
@@ -183,78 +159,6 @@ async def findings(file: UploadFile = File(...)):
         raise HTTPException(status_code=503, detail=f"Findings model unavailable: {exc}") from exc
 
     return JSONResponse(content=results)
-
-
-@app.post("/feedback/finding")
-async def submit_finding_feedback(feedback: FindingFeedback):
-    csv_path = os.path.join(FEEDBACK_DIR, "dentist_finding_feedback.csv")
-    file_exists = os.path.isfile(csv_path)
-
-    try:
-        with open(csv_path, mode="a", newline="") as f:
-            writer = csv.writer(f)
-            if not file_exists:
-                writer.writerow(
-                    [
-                        "timestamp",
-                        "image_id",
-                        "quadrant",
-                        "tooth",
-                        "original_disease",
-                        "is_correct",
-                        "corrected_disease",
-                        "notes",
-                    ]
-                )
-
-            writer.writerow(
-                [
-                    datetime.now().isoformat(),
-                    feedback.image_id,
-                    feedback.quadrant,
-                    feedback.tooth,
-                    feedback.original_disease,
-                    feedback.is_correct,
-                    feedback.corrected_disease or "",
-                    feedback.notes or "",
-                ]
-            )
-        return {"status": "success", "message": "Finding feedback saved successfully."}
-    except Exception as exc:
-        raise HTTPException(status_code=500, detail=str(exc)) from exc
-
-
-@app.post("/feedback/report")
-async def submit_report_feedback(feedback: ReportFeedback):
-    csv_path = os.path.join(FEEDBACK_DIR, "dentist_report_feedback.csv")
-    file_exists = os.path.isfile(csv_path)
-
-    try:
-        with open(csv_path, mode="a", newline="") as f:
-            writer = csv.writer(f)
-            if not file_exists:
-                writer.writerow(
-                    [
-                        "timestamp",
-                        "image_id",
-                        "report_accepted",
-                        "edited_report_text",
-                        "dentist_comments",
-                    ]
-                )
-
-            writer.writerow(
-                [
-                    datetime.now().isoformat(),
-                    feedback.image_id,
-                    feedback.report_accepted,
-                    feedback.edited_report_text or "",
-                    feedback.dentist_comments or "",
-                ]
-            )
-        return {"status": "success", "message": "Report feedback saved successfully."}
-    except Exception as exc:
-        raise HTTPException(status_code=500, detail=str(exc)) from exc
 
 
 if __name__ == "__main__":

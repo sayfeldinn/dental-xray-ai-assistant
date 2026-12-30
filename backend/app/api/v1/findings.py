@@ -8,7 +8,13 @@ from uuid import UUID
 from fastapi import APIRouter, Depends, HTTPException, Query
 
 from app.api.deps import AuthenticatedDentist, get_access, get_current_dentist, get_workflow
-from app.domain.finding import Finding, FindingListResponse, FindingReviewRequest, FindingUpdate
+from app.domain.finding import (
+    DentistFindingCreate,
+    Finding,
+    FindingListResponse,
+    FindingReviewRequest,
+    FindingUpdate,
+)
 from app.services.access import AccessService
 from app.services.clinical_workflow import ClinicalWorkflowService
 from app.services.supabase_client import finding_service
@@ -50,6 +56,34 @@ async def list_findings(
     return FindingListResponse(findings=findings, total=len(findings))
 
 
+@router.post("", response_model=Finding, status_code=201)
+async def add_finding(
+    request: DentistFindingCreate,
+    dentist: AuthenticatedDentist = Depends(get_current_dentist),
+    access: AccessService = Depends(get_access),
+    workflow: ClinicalWorkflowService = Depends(get_workflow),
+):
+    """
+    Add a lesion the AI missed, with the box the dentist drew around it.
+
+    Stored as a confirmed finding (`source: dentist`) and logged as a false negative.
+    """
+    await access.scan(request.scan_id, dentist)
+    return await workflow.add_finding(request, dentist.id)
+
+
+@router.delete("/{finding_id}", status_code=204)
+async def remove_finding(
+    finding_id: UUID,
+    dentist: AuthenticatedDentist = Depends(get_current_dentist),
+    access: AccessService = Depends(get_access),
+    workflow: ClinicalWorkflowService = Depends(get_workflow),
+):
+    """Remove a finding the dentist drew. AI findings cannot be deleted, only rejected."""
+    await access.finding(finding_id, dentist)
+    await workflow.remove_finding(finding_id, dentist.id)
+
+
 @router.put("/{finding_id}", response_model=Finding)
 async def update_finding(
     finding_id: UUID,
@@ -86,7 +120,7 @@ async def review_finding(
     The dentist can:
     - **Confirm**: Accept AI detection as-is
     - **Reject**: Mark as false positive (logged to the feedback ledger)
-    - **Modify**: Change disease classification (logged as a misclassification)
+    - **Modify**: Correct the disease, the box and/or the tooth number (logged to the ledger)
     """
     await access.finding(review_request.finding_id, dentist)
     review_request.dentist_id = dentist.id

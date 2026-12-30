@@ -28,7 +28,7 @@ cd ../ml/service && ./start.sh   # ML service on :8001 (only needed for scan upl
 cd ../../frontend && npm install && npm run dev   # UI on :5173; npm test = 29 tests
 ```
 
-**Testing against the dev database:** use a throwaway patient and delete it afterwards. If the ML service is running, rejecting or relabelling a finding appends a row to `ml/feedback/*.csv` (Phase 4 forwarding); revert that file with `git checkout` after a test session.
+**Testing against the dev database:** use a throwaway patient and delete it afterwards. Corrections go to the `clinical_feedback_logs` table and completed reviews to `scan_label_sets`; deleting the throwaway patient removes both.
 
 ## Architecture rules (do not break)
 1. `api` is thin; logic lives in `services`; `domain` has no I/O.

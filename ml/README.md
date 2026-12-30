@@ -51,8 +51,10 @@ training or model selection. Scored with `ml/eval/evaluate.py`.
 | Tooth + disease (joint) | 82.8% |
 | Lesion recall (conf 0.20) | 74.2% |
 | Precision (conf 0.20) | 44.6% |
-| mAP@0.5 | 54.2% |
-| Caries AP@0.5 (weakest class) | 35.3% |
+| mAP@0.5 | 61.1% |
+| Caries AP@0.5 (weakest class) | 46.9% |
 
 Re-running with the same weights reproduces these numbers; the full report,
 per-class AP and confidence intervals are in `eval/evaluation_report_v3.md`.
+AP figures were corrected on 2026-12-20 (the harness used to return class
+precision as AP; earlier docs quote mAP 54.2).

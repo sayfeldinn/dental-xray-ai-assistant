@@ -186,50 +186,6 @@ class DentexClient:
 
         return findings
 
-    async def submit_feedback(
-        self,
-        image_id: str,
-        quadrant: int,
-        tooth: int,
-        original_disease: str,
-        is_correct: bool,
-        corrected_disease: str = None,
-        notes: str = None,
-    ) -> dict[str, Any]:
-        """
-        Submit dentist feedback to ML service for future retraining.
-
-        Args:
-            image_id: Scan identifier
-            quadrant: Tooth quadrant
-            tooth: Tooth number
-            original_disease: AI predicted disease
-            is_correct: Whether AI was correct
-            corrected_disease: Dentist's correction if wrong
-            notes: Additional feedback notes
-
-        Returns:
-            Feedback submission confirmation
-        """
-        payload = {
-            "image_id": image_id,
-            "quadrant": quadrant,
-            "tooth": tooth,
-            "original_disease": original_disease,
-            "is_correct": is_correct,
-            "corrected_disease": corrected_disease,
-            "notes": notes,
-        }
-
-        async with self._client(10.0) as client:
-            response = await client.post(
-                f"{self.base_url}/feedback/finding",
-                json=payload,
-                headers=await self._headers(),
-            )
-            response.raise_for_status()
-            return response.json()
-
 
 # Global client instance
 dentex_client = DentexClient()

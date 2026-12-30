@@ -157,7 +157,8 @@ class FindingService:
         review_status: str,
         dentist_id: UUID | None = None,
         confirmed_disease: str | None = None,
-        dentist_notes: str | None = None
+        dentist_notes: str | None = None,
+        corrections: dict[str, Any] | None = None,
     ) -> Finding | None:
         """
         Update finding with dentist review decision.
@@ -167,7 +168,8 @@ class FindingService:
             review_status: 'confirmed', 'rejected', or 'modified'
             dentist_id: Reviewing dentist UUID (stamped from the verified JWT; reviewed_by
                         references auth.users, so it is only set when authenticated)
-            confirmed_disease: Corrected disease if modified
+            confirmed_disease: Corrected disease if modified; None restores the AI's label
+            corrections: confirmed_box / confirmed_tooth_fdi values to write (None clears them)
             dentist_notes: Dentist's notes
 
         Returns:
@@ -175,14 +177,14 @@ class FindingService:
         """
         data = {
             'review_status': review_status,
-            'reviewed_at': datetime.now(UTC).isoformat()
+            'reviewed_at': datetime.now(UTC).isoformat(),
+            # Always written: confirming after an earlier relabel must drop that relabel.
+            'confirmed_disease': confirmed_disease,
+            **(corrections or {}),
         }
 
         if dentist_id:
             data['reviewed_by'] = str(dentist_id)
-
-        if confirmed_disease:
-            data['confirmed_disease'] = confirmed_disease
 
         if dentist_notes:
             data['dentist_notes'] = dentist_notes
@@ -197,6 +199,9 @@ class FindingService:
         if response.data:
             return Finding(**response.data[0])
         return None
+
+    async def delete_finding(self, finding_id: UUID) -> None:
+        self.client.table(self.table).delete().eq("id", str(finding_id)).execute()
 
     async def delete_findings_by_scan(self, scan_id: UUID) -> None:
         """Remove a scan's findings before re-analysis (treatments keep running: finding_id is SET NULL)."""

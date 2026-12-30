@@ -19,10 +19,19 @@ from app.core.config import settings
 _bearer = HTTPBearer(auto_error=False)
 
 
+DEVELOPER_ROLE = "developer"
+# Our clock may run slightly behind Supabase's; without this a token used right after sign-in looks
+# "issued in the future" and is refused.
+CLOCK_SKEW_SECONDS = 10
+
+
 class AuthenticatedDentist(BaseModel):
     id: UUID
     email: str | None = None
     full_name: str | None = None
+    # From app_metadata, which only the service-role key can set (scripts/set_developer.py), never
+    # the user. Developers see the cross-clinic training dashboard; dentists never do.
+    is_developer: bool = False
 
 
 class InvalidToken(Exception):
@@ -54,6 +63,7 @@ class TokenVerifier:
                 algorithms=["ES256", "RS256", "HS256"],
                 audience="authenticated",
                 issuer=self.issuer,
+                leeway=CLOCK_SKEW_SECONDS,
             )
         except InvalidToken:
             raise
@@ -62,8 +72,12 @@ class TokenVerifier:
         if claims.get("role") != "authenticated" or not claims.get("sub"):
             raise InvalidToken("Not an authenticated user token")
         meta = claims.get("user_metadata") or {}
+        app_meta = claims.get("app_metadata") or {}
         return AuthenticatedDentist(
-            id=claims["sub"], email=claims.get("email"), full_name=meta.get("full_name")
+            id=claims["sub"],
+            email=claims.get("email"),
+            full_name=meta.get("full_name"),
+            is_developer=app_meta.get("role") == DEVELOPER_ROLE,
         )
 
 
@@ -91,3 +105,12 @@ def get_current_dentist(
             "Session expired or invalid; sign in again",
             headers={"WWW-Authenticate": "Bearer"},
         ) from exc
+
+
+def get_developer(
+    dentist: AuthenticatedDentist = Depends(get_current_dentist),
+) -> AuthenticatedDentist:
+    """FastAPI dependency for developer-only routes. 403 for everyone else."""
+    if not dentist.is_developer:
+        raise HTTPException(status.HTTP_403_FORBIDDEN, "Developers only")
+    return dentist

@@ -2,7 +2,7 @@ import { useState } from "react";
 import { useMutation } from "@tanstack/react-query";
 import { api } from "../../lib/api";
 import { humanize, toothName } from "../../lib/format";
-import { TREATMENT_CATEGORIES, type Finding, type PlanAlert, type TreatmentCategory, type TreatmentWithPrescriptions } from "../../lib/types";
+import { TREATMENT_CATEGORIES, effective, type Finding, type PlanAlert, type TreatmentCategory, type TreatmentWithPrescriptions } from "../../lib/types";
 import { DecisionBadge } from "../../components/common/badges";
 import { Badge, Button, Card, ErrorNote, Field, Select, Textarea } from "../../components/common/ui";
 import { PrescriptionCard } from "./PrescriptionCard";
@@ -30,7 +30,7 @@ export function TreatmentCard({ t, finding, alerts, onChanged }: { t: TreatmentW
     <Card className="p-4">
       <div className="flex flex-wrap items-center gap-2">
         <Badge tone="sky">{humanize(t.treatment_category)}</Badge>
-        {finding && <span className="text-sm font-medium">FDI {finding.tooth_fdi} · {finding.confirmed_disease ?? finding.disease} <span className="font-normal text-slate-500">({toothName(finding.tooth_fdi)})</span></span>}
+        {finding && <span className="text-sm font-medium">FDI {effective(finding).tooth_fdi} · {effective(finding).disease} <span className="font-normal text-slate-500">({toothName(effective(finding).tooth_fdi)})</span></span>}
         {!t.finding_id && <span className="text-sm text-slate-500">Dentist-authored</span>}
         <span className="ml-auto"><DecisionBadge status={t.status} /></span>
       </div>

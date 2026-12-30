@@ -35,7 +35,16 @@ for line in env_lines:
 SB = env["SUPABASE_URL"].rstrip("/")
 SERVICE, ANON = env["SUPABASE_SERVICE_ROLE_KEY"], env["SUPABASE_ANON_KEY"]
 admin = {"apikey": SERVICE, "Authorization": f"Bearer {SERVICE}"}
-TABLES = ["patients", "scans", "findings", "treatments", "prescriptions", "clinical_feedback_logs"]
+TABLES = [
+    "patients",
+    "scans",
+    "findings",
+    "treatments",
+    "prescriptions",
+    "clinical_feedback_logs",
+    "scan_label_sets",
+    "terms_acceptances",
+]
 
 results = []
 
@@ -88,6 +97,10 @@ try:
 
     # --- security -------------------------------------------------------------
     check("unauthenticated request is refused", c.get(f"{BACKEND}/patients").status_code == 401)
+    terms = c.get(f"{BACKEND}/terms", headers=H).json()
+    check("a new dentist has not accepted the terms yet", terms["accepted"] is False)
+    code = c.get(f"{BACKEND}/training/summary", headers=H).status_code
+    check("a dentist cannot open the developers' training dashboard", code == 403, f"HTTP {code}")
     mine = c.get(f"{BACKEND}/patients", headers=H).json()
     check(
         "new dentist sees none of the existing patients",
@@ -286,6 +299,137 @@ try:
         "feedback ledger records each departure from the AI",
         kinds == ["false_positive", "misclassification"],
         f"{kinds}",
+    )
+
+    # --- teaching loop: corrections become versioned training labels -------------
+    def review_state():
+        return c.get(f"{BACKEND}/scans/{scan_id}/review", headers=H).json()
+
+    state = review_state()
+    pending = [
+        f
+        for f in c.get(f"{BACKEND}/scans/{scan_id}/findings", headers=H).json()["findings"]
+        if f["review_status"] == "pending"
+    ]
+    check("review state counts the pending findings", state["pending_findings"] == len(pending))
+    if pending:
+        code = c.post(f"{BACKEND}/scans/{scan_id}/review/complete", headers=H).status_code
+        check("review cannot be completed while findings are pending", code == 409, f"HTTP {code}")
+    # Move one box (the first pending one, else the confirmed 36), confirm the rest.
+    target = pending[0] if pending else pa
+    x1, y1, x2, y2 = target["box"]
+    moved = [x1 + 5, y1 + 5, x2 + 5, y2 + 5]
+    r = c.post(
+        f"{BACKEND}/findings/review",
+        headers=H,
+        json={"finding_id": target["id"], "review_status": "modified", "confirmed_box": moved},
+    )
+    check(
+        "a box correction is stored beside the AI's box",
+        r.status_code == 200
+        and r.json()["confirmed_box"] == moved
+        and r.json()["box"] == target["box"],
+        f"HTTP {r.status_code}",
+    )
+    for f in pending[1:]:
+        c.post(
+            f"{BACKEND}/findings/review",
+            headers=H,
+            json={"finding_id": f["id"], "review_status": "confirmed"},
+        ).raise_for_status()
+    r = c.post(
+        f"{BACKEND}/findings",
+        headers=H,
+        json={
+            "scan_id": scan_id,
+            "tooth_fdi": "17",
+            "disease": "Caries",
+            "box": [100, 100, 160, 160],
+        },
+    )
+    drawn = r.json()
+    check(
+        "a missed lesion is drawn as a confirmed dentist finding",
+        r.status_code == 201
+        and drawn["source"] == "dentist"
+        and drawn["review_status"] == "confirmed"
+        and drawn["disease_confidence"] is None,
+        f"HTTP {r.status_code}",
+    )
+    # Promote the throwaway account to developer; the role reaches the API in a fresh token.
+    httpx.put(
+        f"{SB}/auth/v1/admin/users/{user_id}",
+        headers=admin,
+        json={"app_metadata": {"role": "developer"}},
+    ).raise_for_status()
+    r = c.post(
+        f"{SB}/auth/v1/token?grant_type=password",
+        headers={"apikey": ANON},
+        json={"email": email, "password": password},
+    )
+    r.raise_for_status()
+    DEV = {"Authorization": f"Bearer {r.json()['access_token']}"}
+    dash0 = c.get(f"{BACKEND}/training/summary", headers=DEV).json()
+    r = c.post(f"{BACKEND}/scans/{scan_id}/review/complete", headers=H)
+    state = r.json()
+    check(
+        "review complete saves labels v1",
+        r.status_code == 200 and state["complete"] and state["latest"]["version"] == 1,
+        f"HTTP {r.status_code}",
+    )
+    labels = state["latest"]["labels"]
+    check(
+        "labels hold the corrected box and the drawn lesion, never notes",
+        any(lb["box"] == moved for lb in labels)
+        and any(lb["source"] == "dentist" for lb in labels)
+        and not any("notes" in k for lb in labels for k in lb),
+        f"{len(labels)} labels",
+    )
+    check(
+        "before the terms are accepted the labels are not usable for training",
+        not state["usable_for_training"] and any("terms" in b for b in state["blockers"]),
+        "; ".join(state["blockers"]),
+    )
+    code = c.post(f"{BACKEND}/terms/accept", headers=H, json={"version": "1999-01-01"}).status_code
+    check("outdated terms cannot be accepted", code == 409, f"HTTP {code}")
+    r = c.post(f"{BACKEND}/terms/accept", headers=H, json={"version": terms["version"]})
+    check("terms accepted", r.status_code == 200 and r.json()["accepted"])
+    check("once accepted the labels are usable", review_state()["usable_for_training"])
+    code = c.put(f"{BACKEND}/scans/{scan_id}", headers=H, json={"status": "reviewed"}).status_code
+    check("'reviewed' cannot be set directly", code == 422, f"HTTP {code}")
+    code = c.delete(f"{BACKEND}/findings/{drawn['id']}", headers=H).status_code
+    state = review_state()
+    check(
+        "removing a drawn finding reopens the review",
+        code == 204 and not state["complete"],
+        f"HTTP {code}",
+    )
+    r = c.post(f"{BACKEND}/scans/{scan_id}/review/complete", headers=H)
+    check(
+        "completing again saves v2 and keeps v1",
+        r.status_code == 200 and r.json()["latest"]["version"] == 2,
+        f"HTTP {r.status_code}",
+    )
+    sets = httpx.get(
+        f"{SB}/rest/v1/scan_label_sets?select=version&scan_id=eq.{scan_id}", headers=admin
+    ).json()
+    check("both label versions are in the database", sorted(x["version"] for x in sets) == [1, 2])
+    r = c.get(f"{BACKEND}/training/summary", headers=DEV)
+    dash1 = r.json()
+    check(
+        "developer dashboard counts the completed review once (latest version only)",
+        r.status_code == 200
+        and dash1["completed_reviews"] == dash0["completed_reviews"] + 1
+        and dash1["scans"].get("reviewed", 0) == dash0["scans"].get("reviewed", 0) + 1
+        and dash1["usable"] == dash0["usable"] + 1,
+        f"HTTP {r.status_code}, reviews {dash0['completed_reviews']} -> {dash1['completed_reviews']}",
+    )
+    fb = c.get(f"{BACKEND}/feedback", headers=H, params={"scan_id": scan_id}).json()
+    kinds = {e["correction_type"] for e in fb["logs"]}
+    check(
+        "ledger has the box correction, the missed lesion and the withdrawal",
+        {"box_adjusted", "false_negative", "custom_note"} <= kinds,
+        f"{sorted(kinds)}",
     )
 except Exception as exc:  # report, then still clean up
     import traceback

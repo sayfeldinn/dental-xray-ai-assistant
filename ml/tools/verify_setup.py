@@ -24,7 +24,6 @@ def check_directory_structure():
         "pipeline": base_dir / "pipeline",
         "service": base_dir / "service",
         "weights": base_dir / "weights",
-        "feedback": base_dir / "feedback",
     }
 
     all_ok = True

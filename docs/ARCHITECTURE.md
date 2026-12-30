@@ -135,9 +135,11 @@ panoramic
 
 - Training data: DENTEX 2023 (tooth: 540 train / 94 val) and DENTEX + OralXrays
   (disease: 10,120 train / 9,848 unique / 107 val; 4 classes).
-- The **locked-50** official DENTEX validation split is the judge. It is never used
-  for training or model selection. A candidate is promoted only if it beats the
-  incumbent on mAP@0.5, Caries AP, tooth accuracy and joint accuracy.
+- The **locked-50** official DENTEX validation split and the clinic's own locked
+  split (patients hashed into `test` by the training export) are the judges. They
+  are never used for training or model selection. A candidate is promoted only if,
+  on both, mAP@0.5 does not drop and no class loses more than 3 AP points, and a
+  dentist signs off (`ml/eval/promote.py`).
 - v3 is the production model. v4 was rejected after losing end-to-end joint accuracy
   (p = 0.029). Full numbers: `ml/eval/evaluation_report_v3.md`.
 

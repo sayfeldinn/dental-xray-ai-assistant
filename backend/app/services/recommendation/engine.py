@@ -119,7 +119,7 @@ class RecommendationEngine:
                     )
                 )
                 continue
-            proposed_under[indication] = finding.tooth_fdi
+            proposed_under[indication] = finding.effective_tooth_fdi
             prescription, exclusions = self._select_drug(indication, patient)
             if prescription:
                 proposal.prescriptions.append(prescription)
@@ -210,9 +210,14 @@ class RecommendationEngine:
 
     @staticmethod
     def _justification(finding: Finding) -> str:
+        origin = (
+            "found by the dentist, not flagged by the AI"
+            if finding.source == "dentist"
+            else f"AI confidence {finding.disease_confidence:.0%}"
+        )
         text = (
-            f"{finding.effective_disease} at tooth {finding.tooth_fdi} "
-            f"(AI confidence {finding.disease_confidence:.0%}), validated by the dentist"
+            f"{finding.effective_disease} at tooth {finding.effective_tooth_fdi} "
+            f"({origin}), validated by the dentist"
         )
         if finding.confirmed_disease and finding.confirmed_disease != finding.disease:
             text += f"; dentist corrected the AI label '{finding.disease}'"

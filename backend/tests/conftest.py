@@ -25,8 +25,10 @@ from uuid import UUID, uuid4
 import pytest
 from app.domain.feedback import FeedbackLog
 from app.domain.finding import Finding
+from app.domain.label_set import LabelSet
 from app.domain.patient import Patient
 from app.domain.prescription import Prescription
+from app.domain.scan import Scan
 from app.domain.treatment import Treatment
 
 DENTIST_ID = UUID("00000000-0000-4000-8000-00000000d001")  # the signed-in dentist in HTTP tests
@@ -43,6 +45,7 @@ def make_patient(
     conditions=(),
     patient_id: UUID | None = None,
     dentist_id: UUID | None = DENTIST_ID,
+    training_consent: bool = False,
 ) -> Patient:
     return Patient(
         id=patient_id or uuid4(),
@@ -57,6 +60,7 @@ def make_patient(
         current_medications=list(medications),
         medical_conditions=list(conditions),
         dentist_id=dentist_id,
+        training_consent=training_consent,
         created_at=NOW,
         updated_at=NOW,
     )
@@ -106,12 +110,29 @@ class FakeScans:
         self.rows: dict[UUID, object] = {}
 
     def add(self, patient_id: UUID) -> UUID:
-        scan = type("Scan", (), {"id": uuid4(), "patient_id": patient_id})()
+        scan = Scan(
+            id=uuid4(),
+            patient_id=patient_id,
+            image_url="scan.png",
+            storage_path="patients/p/scan.png",
+            status="analyzed",
+            image_width=1000,
+            image_height=500,
+            raw_ml_output={"model": {"pipeline_version": "v3"}, "confidence_threshold": 0.2},
+            created_at=NOW,
+            updated_at=NOW,
+        )
         self.rows[scan.id] = scan
         return scan.id
 
     async def get_scan(self, scan_id):
         return self.rows.get(scan_id)
+
+    async def update_scan(self, scan_id, data):
+        self.rows[scan_id] = self.rows[scan_id].model_copy(
+            update=data.model_dump(exclude_unset=True)
+        )
+        return self.rows[scan_id]
 
 
 class FakeFindings:
@@ -128,18 +149,33 @@ class FakeFindings:
         dentist_id=None,
         confirmed_disease=None,
         dentist_notes=None,
+        corrections=None,
     ):
         f = await self.get_finding(finding_id)
         if not f:
             return None
-        changes = {"review_status": review_status, "reviewed_at": NOW}
-        if confirmed_disease:
-            changes["confirmed_disease"] = confirmed_disease
+        changes = {
+            "review_status": review_status,
+            "reviewed_at": NOW,
+            "confirmed_disease": confirmed_disease,
+            **(corrections or {}),
+        }
         if dentist_notes:
             changes["dentist_notes"] = dentist_notes
         updated = Finding(**{**f.model_dump(), **changes})
         self.rows[self.rows.index(f)] = updated
         return updated
+
+    async def create_finding(self, data):
+        f = Finding(**data.model_dump(), id=uuid4(), created_at=NOW, updated_at=NOW)
+        self.rows.append(f)
+        return f
+
+    async def delete_finding(self, finding_id):
+        self.rows = [f for f in self.rows if f.id != finding_id]
+
+    async def list_findings_by_scan(self, scan_id):
+        return [f for f in self.rows if f.scan_id == scan_id]
 
     async def get_confirmed_findings(self, scan_id):
         return [
@@ -251,6 +287,54 @@ class FakeFeedback:
         ]
 
 
+class FakeLabelSets:
+    def __init__(self):
+        self.rows: list[LabelSet] = []
+
+    async def create_label_set(self, data):
+        row = LabelSet(**data.model_dump(), id=uuid4(), created_at=NOW)
+        self.rows.append(row)
+        return row
+
+    async def latest(self, scan_id):
+        rows = [r for r in self.rows if r.scan_id == scan_id]
+        return max(rows, key=lambda r: r.version, default=None)
+
+    async def all_rows(self):
+        """Joined like the Supabase query: label set + scan + the patient's dentist."""
+        scans, patients = self.world.scans.rows, self.world.patients.rows
+        return [
+            {
+                **r.model_dump(mode="json"),
+                "scans": {
+                    "status": scans[r.scan_id].status,
+                    "patient_id": str(scans[r.scan_id].patient_id),
+                    "patients": {
+                        "dentist_id": str(patients[scans[r.scan_id].patient_id].dentist_id)
+                    },
+                },
+            }
+            for r in self.rows
+        ]
+
+
+class FakeTerms:
+    def __init__(self):
+        self.rows: dict[tuple[UUID, str], datetime] = {}
+
+    async def accepted_at(self, dentist_id, version):
+        return self.rows.get((dentist_id, version))
+
+    async def accept(self, dentist_id, version):
+        self.rows.setdefault((dentist_id, version), NOW)
+
+    async def has_accepted(self, dentist_id):
+        return any(d == dentist_id for d, _ in self.rows)
+
+    async def accepted_dentists(self):
+        return {str(d) for d, _ in self.rows}
+
+
 class World:
     """A patient with one scan, wired into a ClinicalWorkflowService on fakes."""
 
@@ -265,13 +349,10 @@ class World:
         self.prescriptions = FakePrescriptions(self.treatments)
         self.scan_id = self.scans.add(patient.id)
         self.feedback = FakeFeedback()
-        self.ml_calls: list[dict] = []
-        self.ml_fail = False
-
-        async def ml_feedback(**payload):
-            if self.ml_fail:
-                raise RuntimeError("ml down")
-            self.ml_calls.append(payload)
+        self.label_sets = FakeLabelSets()
+        self.label_sets.world = self
+        self.terms = FakeTerms()
+        self.scans.all_statuses = self._statuses
 
         self.workflow = ClinicalWorkflowService(
             self.patients,
@@ -281,8 +362,17 @@ class World:
             self.prescriptions,
             today=lambda: TODAY,
             feedback=self.feedback,
-            ml_feedback=ml_feedback,
+            label_sets=self.label_sets,
+            terms=self.terms,
         )
+
+    async def _statuses(self):
+        return [s.status for s in self.scans.rows.values()]
+
+    async def accept_terms(self, dentist_id: UUID = DENTIST_ID):
+        from app.domain.terms import TERMS_VERSION
+
+        await self.terms.accept(dentist_id, TERMS_VERSION)
 
     def add_finding(self, **kwargs) -> Finding:
         f = make_finding(scan_id=self.scan_id, patient_id=self.patient.id, **kwargs)
@@ -290,17 +380,18 @@ class World:
         return f
 
 
-def http_client(w: "World", dentist_id: UUID = DENTIST_ID):
+def http_client(w: "World", dentist_id: UUID = DENTIST_ID, developer: bool = False):
     """An HTTP client for the app wired to a World's fakes, signed in as `dentist_id`."""
     import httpx
-    from app.api.deps import get_access, get_current_dentist, get_workflow
+    from app.api.deps import get_access, get_current_dentist, get_terms, get_workflow
     from app.core.auth import AuthenticatedDentist
     from app.main import app
     from app.services.access import AccessService
 
     app.dependency_overrides[get_workflow] = lambda: w.workflow
+    app.dependency_overrides[get_terms] = lambda: w.terms
     app.dependency_overrides[get_current_dentist] = lambda: AuthenticatedDentist(
-        id=dentist_id, email="dentist@test"
+        id=dentist_id, email="dentist@test", is_developer=developer
     )
     app.dependency_overrides[get_access] = lambda: AccessService(
         w.patients, w.scans, w.findings, w.treatments, w.prescriptions

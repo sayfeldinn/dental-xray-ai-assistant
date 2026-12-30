@@ -94,8 +94,11 @@ datasets/
 trained_models/
 checkpoints/
 
-# ML retraining feedback queue (runtime output; the Docker volume is the source of truth)
+# Feedback CSVs written by older versions of the ML service; corrections now live in the database
 ml/feedback/
+
+# Training exports hold patient radiographs (backend/scripts/export_training_set.py)
+training-exports/
 
 # Ultralytics stray predict output (written to CWD by default)
 /runs/
@@ -138,3 +141,12 @@ data_exports/
 
 # Local env backups
 .env.*.bak
+
+# CBCT concept preview assets: generated from a 3D Slicer sample whose licence is not stated,
+# so they are rebuilt locally (scripts/cbct_demo/fetch_sample.sh) and never committed.
+frontend/public/cbct-demo/
+
+# Laptop training: environment, downloaded replay images, runs (weights)
+ml/.venv-train/
+ml/training/data/
+ml/training/runs/

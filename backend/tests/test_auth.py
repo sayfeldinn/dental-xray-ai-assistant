@@ -49,12 +49,25 @@ def token(key=KEY, alg="ES256", **over):
 def test_valid_token_yields_the_dentist():
     d = verifier().verify(token())
     assert d.id == DENTIST_ID and d.email == "d@clinic.test" and d.full_name == "Dr Test"
+    assert not d.is_developer
+
+
+def test_the_developer_role_comes_only_from_app_metadata():
+    assert verifier().verify(token(app_metadata={"role": "developer"})).is_developer
+    # user_metadata is editable by the user, so it never grants the role.
+    forged = token(user_metadata={"full_name": "Dr Test", "role": "developer"})
+    assert not verifier().verify(forged).is_developer
+
+
+def test_a_token_from_a_slightly_faster_clock_is_accepted():
+    assert verifier().verify(token(iat=int(time.time()) + 4)).id == DENTIST_ID
 
 
 @pytest.mark.parametrize(
     "over",
     [
-        {"exp": int(time.time()) - 10},  # expired
+        {"exp": int(time.time()) - 60},  # expired
+        {"iat": int(time.time()) + 300},  # issued well in the future
         {"aud": "anon"},  # wrong audience
         {"iss": "https://evil.example/auth/v1"},  # another project
         {"role": "anon"},  # anon key session, not a user

@@ -2,8 +2,9 @@
 
 FastAPI wrapper for the production pipeline: 32-class FDI tooth detector +
 4-class disease detector, joined by IoU/centre association, plus two advisory
-layers. It generates the AI clinical report and forwards dentist feedback to the
-offline learning queue. It never writes to the database and never prescribes.
+layers. It generates the AI clinical report. It never writes to the database and never
+prescribes. Dentist corrections are stored by the backend (`clinical_feedback_logs`,
+`scan_label_sets`) and exported for retraining by `backend/scripts/export_training_set.py`.
 
 ## Endpoints
 
@@ -26,13 +27,6 @@ offline learning queue. It never writes to the database and never prescribes.
    periapical abscess, periodontitis). Returns `"advisory": true`. Validated on
    DentalOPG only (in-hospital mAP@0.5 0.594; cross-hospital 0.118), so it stays
    advisory and out of the report.
-
-3. **`POST /feedback/finding`** — dentist correction for a tooth/disease finding
-   (e.g. `Caries` → `Deep Caries`, or false positive). Appends to
-   `feedback/dentist_finding_feedback.csv` for the offline queue.
-
-4. **`POST /feedback/report`** — accept/edit feedback on the generated report.
-   Appends to `feedback/dentist_report_feedback.csv`.
 
 ## Setup
 
@@ -58,5 +52,4 @@ Then open `http://localhost:8001/docs`. The backend calls this service through
   `ml/eval/evaluate.py`) on locked-50; this API wrapper is not a model.
 - `findings` and `missing_teeth` are advisory only. Do not merge them into the
   report or the treatment engine.
-- The service is stateless apart from the feedback CSV files; restarting it does not
-  lose the database state.
+- The service is stateless; restarting it loses nothing.

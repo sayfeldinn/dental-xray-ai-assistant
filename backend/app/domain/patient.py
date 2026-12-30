@@ -30,6 +30,9 @@ class PatientBase(BaseEntity):
         default_factory=list, description="Pre-existing conditions"
     )
     notes: str | None = None
+    training_consent: bool = Field(
+        False, description="Patient agreed that de-identified scans may train the model"
+    )
 
 
 class PatientCreate(PatientBase):
@@ -53,6 +56,7 @@ class PatientUpdate(BaseEntity):
     current_medications: list[str] | None = None
     medical_conditions: list[str] | None = None
     notes: str | None = None
+    training_consent: bool | None = None
 
 
 class Patient(PatientBase, IdentifiedEntity, TimestampedEntity):

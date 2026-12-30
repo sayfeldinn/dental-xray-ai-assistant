@@ -1,6 +1,5 @@
 """HTTP tests for the ML service (fake detectors, no real weights)."""
 
-import csv
 import io
 
 import app as ml_app
@@ -99,24 +98,3 @@ def test_report_uses_fdi_numbers():
 
 def test_report_for_a_clean_scan():
     assert "No abnormalities" in ml_app.generate_clinical_report([])
-
-
-# --- feedback -----------------------------------------------------------------
-
-
-def test_finding_feedback_is_appended_to_the_csv(client, tmp_path, monkeypatch):
-    monkeypatch.setattr(ml_app, "FEEDBACK_DIR", str(tmp_path))
-    entry = {
-        "image_id": "scan-1",
-        "quadrant": 3,
-        "tooth": 6,
-        "original_disease": "Caries",
-        "is_correct": False,
-        "corrected_disease": "Deep Caries",
-    }
-    for _ in range(2):
-        assert client.post("/feedback/finding", json=entry).status_code == 200
-    with open(tmp_path / "dentist_finding_feedback.csv") as fh:
-        rows = list(csv.reader(fh))
-    assert rows[0][0] == "timestamp" and len(rows) == 3  # one header, two rows
-    assert rows[1][5:7] == ["False", "Deep Caries"]

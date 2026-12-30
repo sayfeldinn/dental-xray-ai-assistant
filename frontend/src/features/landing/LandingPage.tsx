@@ -8,7 +8,7 @@ const STEPS = [
   ["You review every finding", "Confirm, reject or relabel. Nothing the model says counts until you do."],
   ["A plan with safety checks", "Treatments and drugs are proposed from your findings and checked against allergies, medications, age and weight."],
   ["You decide each prescription", "Warnings need your acknowledgement. Contraindicated drugs need a written reason."],
-  ["Your corrections improve the model", "Every rejection and relabel is logged and sent back for retraining."],
+  ["Your corrections improve the model", "Every rejection, relabel and missed lesion you draw is logged, and reviewed scans become training labels for the next model."],
 ];
 
 const STATS = [

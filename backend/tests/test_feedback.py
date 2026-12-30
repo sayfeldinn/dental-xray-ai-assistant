@@ -1,4 +1,4 @@
-"""Step 6: the feedback ledger. Only departures from the AI are logged; ML forwarding is best effort."""
+"""Step 6: the feedback ledger. Only departures from the AI are logged."""
 
 from uuid import uuid4
 
@@ -9,7 +9,7 @@ from app.domain.finding import FindingReviewRequest
 from app.domain.prescription import PrescriptionDecisionRequest
 from app.domain.recommendation import RecommendationRequest
 from app.domain.treatment import TreatmentDecisionRequest
-from app.services.feedback import missed_finding_feedback, ml_finding_feedback, summarize
+from app.services.feedback import summarize
 from pydantic import ValidationError
 
 from tests.conftest import http_client, make_finding, make_patient
@@ -28,10 +28,10 @@ async def test_confirming_a_finding_logs_nothing(world):
     w = world()
     f = w.add_finding(review_status="pending")
     await w.workflow.review_finding(review(f, "confirmed"))
-    assert w.feedback.rows == [] and w.ml_calls == []
+    assert w.feedback.rows == []
 
 
-async def test_rejecting_a_finding_is_a_false_positive_and_is_forwarded_to_ml(world):
+async def test_rejecting_a_finding_is_a_false_positive(world):
     w = world()
     f = w.add_finding(disease="Caries", fdi="36", review_status="pending")
     await w.workflow.review_finding(review(f, "rejected", dentist_notes="artefact"))
@@ -41,17 +41,6 @@ async def test_rejecting_a_finding_is_a_false_positive_and_is_forwarded_to_ml(wo
         log.ai_original_data["disease"] == "Caries" and log.ai_original_data["tooth_fdi"] == "36"
     )
     assert log.dentist_corrected_data["disease"] is None and log.notes == "artefact"
-    assert w.ml_calls == [
-        {
-            "image_id": str(w.scan_id),
-            "quadrant": 3,
-            "tooth": 6,
-            "original_disease": "Caries",
-            "is_correct": False,
-            "corrected_disease": None,
-            "notes": "artefact",
-        }
-    ]
 
 
 async def test_relabelling_a_finding_is_a_misclassification(world):
@@ -66,7 +55,6 @@ async def test_relabelling_a_finding_is_a_misclassification(world):
         log.correction_type == "misclassification"
         and log.dentist_corrected_data["disease"] == "Deep Caries"
     )
-    assert w.ml_calls[0]["corrected_disease"] == "Deep Caries"
 
 
 async def test_modifying_to_the_same_label_is_not_a_correction(world):
@@ -82,32 +70,24 @@ async def test_review_of_unknown_finding_is_not_found(world):
         await w.workflow.review_finding(review(make_finding(), "rejected"))
 
 
-async def test_ledger_or_ml_outage_never_blocks_the_dentists_decision(world):
+async def test_ledger_outage_never_blocks_the_dentists_decision(world):
     w = world()
     f = w.add_finding(review_status="pending")
     w.feedback.fail = True
     assert (await w.workflow.review_finding(review(f, "rejected"))).review_status == "rejected"
-    g = w.add_finding(fdi="46", review_status="pending")
-    w.feedback.fail, w.ml_fail = False, True
-    assert (await w.workflow.review_finding(review(g, "rejected"))).review_status == "rejected"
-    assert len(w.feedback.rows) == 1  # the ledger row survives an ML outage
 
 
 # --- missed findings (false negatives) -------------------------------------------
 
 
-async def test_missed_finding_is_logged_and_forwarded(world):
+async def test_missed_finding_is_logged(world):
     w = world()
     report = MissedFindingReport(
         scan_id=w.scan_id, tooth_fdi="47", disease="Periapical Lesion", notes="missed"
     )
     log = await w.workflow.report_missed_finding(report)
     assert log.correction_type == "false_negative" and log.ai_original_data["detected"] is False
-    assert (
-        w.ml_calls[0]["original_disease"] == "None"
-        and w.ml_calls[0]["corrected_disease"] == "Periapical Lesion"
-    )
-    assert (w.ml_calls[0]["quadrant"], w.ml_calls[0]["tooth"]) == (4, 7)
+    assert log.dentist_corrected_data["disease"] == "Periapical Lesion"
 
 
 async def test_missed_finding_on_unknown_scan_and_ledger_failure_surface(world):
@@ -168,7 +148,6 @@ async def test_changing_the_dose_logs_dosage_adjusted(world):
         log.ai_original_data["dosage"] == rx.dosage
         and log.dentist_corrected_data["dosage"] == "875 mg"
     )
-    assert w.ml_calls == []  # drug feedback is audit-only; the ML queue is for detections
 
 
 async def test_swapping_the_drug_or_rejecting_logs_drug_override(world):
@@ -249,11 +228,6 @@ async def test_list_and_summary_reflect_the_ledger(world):
     assert summary.total == 2 and summary.by_stage == {"finding_detection": 2}
     assert summary.by_correction_type == {"false_positive": 1, "misclassification": 1}
     assert summarize([]).total == 0
-
-
-def test_only_detection_rows_are_forwarded_to_ml():
-    report = MissedFindingReport(scan_id=uuid4(), tooth_fdi="11", disease="Caries")
-    assert ml_finding_feedback(missed_finding_feedback(report))["tooth"] == 1
 
 
 async def test_without_a_configured_ledger_reads_are_refused_and_decisions_still_work(world):
