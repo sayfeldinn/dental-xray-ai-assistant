@@ -49,7 +49,7 @@ def yolo_lines(labels: list[dict[str, Any]], width: int, height: int) -> list[st
 
 
 def dentex_ground_truth(
-    images: list[tuple[str, int, int, list[dict[str, Any]]]]
+    images: list[tuple[str, int, int, list[dict[str, Any]]]],
 ) -> dict[str, Any]:
     """
     Ground truth in the DENTEX "triple" format that ml/eval/evaluate.py reads, so the clinic's locked

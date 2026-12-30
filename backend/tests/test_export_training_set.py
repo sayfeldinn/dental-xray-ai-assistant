@@ -5,7 +5,6 @@ import json
 from uuid import uuid4
 
 import pytest
-
 from scripts.export_training_set import select, snapshot_id, write
 
 PATIENT = str(uuid4())
